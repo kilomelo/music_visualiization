@@ -39,16 +39,15 @@ def extract_pitch_and_loudness(audio_path, output_csv_path, frame_rate=60):
     print("Saving data to CSV...")
     with open(output_csv_path, mode='w', newline='') as file:
         writer = csv.writer(file)
-        writer.writerow(["Time (s)", "Pitch (Hz)", "Loudness (dB)"])
+        writer.writerow(["Name", "Time_s", "Pitch_Hz", "Loudness_dB"])
         for i in tqdm(range(len(pitch)), desc="Saving Data"):
             time = i * hop_length / sr
-            writer.writerow([time, pitch[i], loudness[i]])
+            writer.writerow([f"Row{i}",time, pitch[i], loudness[i]])
 
     print(f"Data saved to {output_csv_path}")
-    plot_3d_preview(output_csv_path)
     plot_2d_preview(output_csv_path)
 
 # 使用示例
-audio_path = 'sample1.mp3'  # 替换为你的音频文件路径
-output_csv_path = 'output_data.csv'  # 输出文件路径
+audio_path = '250218秋宵吟干音.wav'  # 替换为你的音频文件路径
+output_csv_path = 'qxy.csv'  # 输出文件路径
 extract_pitch_and_loudness(audio_path, output_csv_path)

@@ -26,7 +26,8 @@ class AudioPlayer(QMainWindow):
         self.selection_rectangle = None
         self.original_data = None
         self.modified_data = None
-        self.edit_mode = 'delete'  # 默认模式为删除模式
+        self.edit_modes = ['delete', 'octave_modify', 'fifth_modify']
+        self.current_mode_index = 0  # 默认模式为删除模式
         
         # 加载完整音频数据用于波形显示
         self.load_full_audio()
@@ -202,13 +203,14 @@ class AudioPlayer(QMainWindow):
         
         # 更新分析图表
         segment_mask = (self.modified_data['Time (s)'] >= start_time) & (self.modified_data['Time (s)'] < end_time)
-        pitch_sqrt = np.sqrt(self.modified_data['Pitch (Hz)'][segment_mask])
+        pitch_log2 = np.log2(self.modified_data['Pitch (Hz)'][segment_mask])
         self.ax_chart.clear()
         scatter = self.ax_chart.scatter(
             self.modified_data['Time (s)'][segment_mask] - start_time,
-            pitch_sqrt,
+            pitch_log2,
             c=self.modified_data['Loudness (dB)'][segment_mask],
-            cmap='Greens', s=5, edgecolors='none'
+            # cmap='Greens', s=5, edgecolors='none'
+            cmap='viridis', s=5, edgecolors='none'
         )
         self.ax_chart.set_xlim(0, end_time - start_time)
         self.ax_chart.axis('off')  # 去掉轴
@@ -317,7 +319,7 @@ class AudioPlayer(QMainWindow):
         if event.button == 1:  # 左键
             if event.xdata is not None and event.ydata is not None:
                 self.selection_start = event.xdata, event.ydata
-                rect_color = 'blue' if self.edit_mode == 'delete' else 'yellow'
+                rect_color = self.get_rect_color()
                 self.selection_rectangle = plt.Rectangle(
                     self.selection_start, 0, 0, fill=False, color=rect_color, linestyle='--'
                 )
@@ -344,26 +346,38 @@ class AudioPlayer(QMainWindow):
                 x_min, x_max = min(x0, x1), max(x0, x1)
                 y_min, y_max = min(y0, y1), max(y0, y1)
                 
+                current_mode = self.get_current_mode()  # 获取当前模式
+                
                 # 删除选定区域内的数据点（删除模式）
-                if self.edit_mode == 'delete':
+                if current_mode == 'delete':
                     mask = (
                         (self.modified_data['Time (s)'] >= self.current_segment_start + x_min) &
                         (self.modified_data['Time (s)'] <= self.current_segment_start + x_max) &
-                        (np.sqrt(self.modified_data['Pitch (Hz)']) >= y_min) &
-                        (np.sqrt(self.modified_data['Pitch (Hz)']) <= y_max)
+                        (np.log2(self.modified_data['Pitch (Hz)']) >= y_min) &
+                        (np.log2(self.modified_data['Pitch (Hz)']) <= y_max)
                     )
                     self.modified_data.drop(self.modified_data[mask].index, inplace=True)
                     self.modified_data.reset_index(drop=True, inplace=True)
                     
-                # 修改选定区域内的数据点（pitch修改模式）
-                elif self.edit_mode == 'modify_pitch':
+                # 修改选定区域内的数据点（八度修改模式）
+                elif current_mode == 'octave_modify':
                     mask = (
                         (self.modified_data['Time (s)'] >= self.current_segment_start + x_min) &
                         (self.modified_data['Time (s)'] <= self.current_segment_start + x_max) &
-                        (np.sqrt(self.modified_data['Pitch (Hz)']) >= y_min) &
-                        (np.sqrt(self.modified_data['Pitch (Hz)']) <= y_max)
+                        (np.log2(self.modified_data['Pitch (Hz)']) >= y_min) &
+                        (np.log2(self.modified_data['Pitch (Hz)']) <= y_max)
                     )
                     self.modified_data.loc[mask, 'Pitch (Hz)'] /= 2
+                    
+                # 修改选定区域内的数据点（五度修改模式）
+                elif current_mode == 'fifth_modify':
+                    mask = (
+                        (self.modified_data['Time (s)'] >= self.current_segment_start + x_min) &
+                        (self.modified_data['Time (s)'] <= self.current_segment_start + x_max) &
+                        (np.log2(self.modified_data['Pitch (Hz)']) >= y_min) &
+                        (np.log2(self.modified_data['Pitch (Hz)']) <= y_max)
+                    )
+                    self.modified_data.loc[mask, 'Pitch (Hz)'] *= 2/3
                     
                 # 更新图表
                 self.load_segment()
@@ -380,7 +394,9 @@ class AudioPlayer(QMainWindow):
         try:
             self.modified_data.to_csv(self.csv_path, index=False)
             QMessageBox.information(self, "成功", "数据已保存到CSV文件")
+            self.original_data = self.modified_data.copy()  # 更新原始数据为最新修改的数据
             self.save_button.setEnabled(False)
+            self.undo_button.setEnabled(False)  # 禁用回退按钮
         except Exception as e:
             QMessageBox.critical(self, "保存错误", f"保存数据失败: {e}")
 
@@ -402,13 +418,34 @@ class AudioPlayer(QMainWindow):
 
     def toggle_edit_mode(self):
         """切换编辑模式"""
-        if self.edit_mode == 'delete':
-            self.edit_mode = 'modify_pitch'
-            self.mode_button.setText("pitch修改状态")
-        else:
-            self.edit_mode = 'delete'
-            self.mode_button.setText("删除状态")
+        self.current_mode_index = (self.current_mode_index + 1) % len(self.edit_modes)
+        self.update_mode_button_text()
         self.update_buttons_state()
+
+    def get_current_mode(self):
+        """获取当前编辑模式"""
+        return self.edit_modes[self.current_mode_index]
+
+    def get_rect_color(self):
+        """根据当前模式返回矩形框的颜色"""
+        mode = self.get_current_mode()
+        if mode == 'delete':
+            return 'blue'
+        elif mode == 'octave_modify':
+            return 'orange'
+        elif mode == 'fifth_modify':
+            return 'red'
+        return 'blue'
+
+    def update_mode_button_text(self):
+        """更新模式按钮上的文本"""
+        mode = self.get_current_mode()
+        if mode == 'delete':
+            self.mode_button.setText("删除状态")
+        elif mode == 'octave_modify':
+            self.mode_button.setText("八度修改状态")
+        elif mode == 'fifth_modify':
+            self.mode_button.setText("五度修改状态")
 
     def update_buttons_state(self):
         """更新按钮的状态"""
@@ -426,8 +463,5 @@ class AudioPlayer(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    player = AudioPlayer("sample1.mp3", "output_data.csv")
+    player = AudioPlayer("250218秋宵吟干音.wav", "qxy.csv")
     sys.exit(app.exec_())
-
-
-
