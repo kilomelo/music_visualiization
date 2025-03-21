@@ -15,6 +15,10 @@ class PeakDetector:
         :param x_subband: 原始FFT频率轴（筛选后）
         :param x_new: 插值后的对数频率轴
         """
+        if x_subband is None or x_new is None:
+            raise ValueError("频率轴参数不能为None")
+        if not isinstance(x_subband, np.ndarray) or not isinstance(x_new, np.ndarray):
+            raise TypeError("频率轴必须是numpy数组")
         self.x_subband = x_subband
         self.x_new = x_new
         self.freq_step = x_subband[1] - x_subband[0]  # 频率分辨率
@@ -57,9 +61,43 @@ class PeakDetector:
         except Exception as e:
             raise RuntimeError(f"Peak detection failed: {str(e)}")
 
+        # =============== 修正后的动态阈值筛选 ===============
+        # 获取所有峰值的频率和幅度（原始分贝值）
+        peak_indices = peaks
+        peak_freqs = valid_x[peak_indices]
+        original_heights = valid_db[peak_indices]
+        
+        # 按频率从高到低排序（降序）
+        sort_idx = np.argsort(peak_freqs)[::-1]
+        sorted_heights = original_heights[sort_idx]
+        sorted_freqs = peak_freqs[sort_idx]
+        sorted_indices = peak_indices[sort_idx]
+        
+        # 动态筛选（严格比较原始分贝值）
+        filtered_indices = []
+        prev_height = None
+        
+        for i, (idx, h) in enumerate(zip(sorted_indices, sorted_heights)):
+            h = h + PEAK_PARAMS['db_offset']
+            if i == 0:
+                # 第一个峰值强制保留
+                filtered_indices.append(idx)
+                prev_height = h  # 记录原始分贝值
+                continue
+                
+            # 关键逻辑：当前分贝值 >= 前一个峰值的分贝值 * dynamic_threshold
+            if h >= prev_height * PEAK_PARAMS['dynamic_threshold']:
+                filtered_indices.append(idx)
+                prev_height = h  # 更新为当前分贝值
+        # 转换回原始peaks索引顺序
+        mask = np.isin(peak_indices, filtered_indices)
+        dynamic_filtered_peaks = peak_indices[mask]
+        # =============== 结束新增代码 ===============
+
         # 筛选显著峰值
         valid_mask = (properties["prominences"] > PEAK_PARAMS['prominence']) & \
             (properties["peak_heights"] > PEAK_PARAMS['min_db'])
+        valid_mask = valid_mask & np.isin(peaks, dynamic_filtered_peaks)
         valid_peaks = peaks[valid_mask]
 
         precise_data = []

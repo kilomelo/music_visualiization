@@ -8,15 +8,19 @@ from matplotlib import patheffects
 from matplotlib.animation import FuncAnimation
 from audio_processor import AudioProcessor, FileAudioProcessor
 from peak_detector import PeakDetector
+from pitch_utils import PitchConverter
 
 from config import (
     FREQ_RANGE, AMPLITUDE_RANGE, COLORS,
     SAMPLE_RATE, N_FFT, USE_SMOOTHED_CURVE,
-    USE_SMOOTHED_FOR_PEAKS, PEAK_PARAMS, REF_VALUE
+    USE_SMOOTHED_FOR_PEAKS, PEAK_PARAMS, REF_VALUE,
+    REFERENCE_PITCH, HORIZONTAL_LINE
 )
 
 class SpectrumVisualizer:
     def __init__(self, audio_processor):
+        # 新增音高转换器
+        self.pitch_converter = PitchConverter(reference=REFERENCE_PITCH)
         # 预计算频率轴
         self.x_subband, self.x_new = self._precompute_freq_axis()
 
@@ -73,7 +77,9 @@ class SpectrumVisualizer:
         # 数据填充
         if len(chunk) < N_FFT:
             chunk = np.pad(chunk, (0, N_FFT - len(chunk)))
-            
+        # --- 新增：计算音频块整体音量 ---
+        rms = np.sqrt(np.mean(chunk**2))  # 计算RMS
+        self.current_volume = librosa.amplitude_to_db([rms], ref=REF_VALUE)[0]  # 转换为dB
         # STFT计算
         D = librosa.stft(chunk, n_fft=N_FFT, center=False)
         magnitude = np.abs(D)
@@ -107,7 +113,9 @@ class SpectrumVisualizer:
         """峰值检测与标注更新"""
         # 清空旧标注
         self._clear_peaks()
-        
+        if self.current_volume < PEAK_PARAMS['volume_threshold']:
+            # print(f"音量过低({self.current_volume:.1f}dB)，跳过峰值检测")
+            return
         try:
             # 检测峰值
             sorted_peaks = self.peak_detector.detect_peaks(interp_data, db_subband)
@@ -123,9 +131,16 @@ class SpectrumVisualizer:
         self.peak_artifacts = {'lines': [], 'texts': []}
 
     def _draw_peaks(self, sorted_peaks):
-        """绘制峰值标注"""
+        """绘制峰值标注（新增音分横线）"""
         for i, (freq, db) in enumerate(sorted_peaks):
-            # 绘制竖线
+            # 获取音高信息
+            note_name, cents = self.pitch_converter.get_nearest_pitch_info(freq)
+            
+            # 生成标注文本
+            text_line1 = f"{freq:.1f} Hz"
+            text_line2 = f"{note_name} {int(cents):+d}" if note_name else ""
+
+            # --- 绘制竖线（保持原有逻辑）---
             vline = self.ax.vlines(
                 x=freq, 
                 ymin=AMPLITUDE_RANGE[0], 
@@ -137,14 +152,15 @@ class SpectrumVisualizer:
             )
             self.peak_artifacts['lines'].append(vline)
             
-            # 添加文本标注
-            text_x = freq * (1 + PEAK_PARAMS['text_offset'])
+            # --- 文本标注（保持原有逻辑）---
+            text_x = freq * (1 + PEAK_PARAMS['text_x_offset'])
+            text_y = AMPLITUDE_RANGE[0] + PEAK_PARAMS['text_y_offset'] + PEAK_PARAMS['text_fontsize'] * (i % 2)
             text = self.ax.text(
                 text_x, 
-                AMPLITUDE_RANGE[0] + 5 * (i % 2),
-                f"{freq:.1f} Hz",
+                text_y,
+                f"{text_line1}\n{text_line2}",
                 color=COLORS['peaks'],
-                fontsize=12,
+                fontsize=PEAK_PARAMS['text_fontsize'],
                 ha='left',
                 va='bottom',
                 bbox=dict(
@@ -155,6 +171,34 @@ class SpectrumVisualizer:
                 )
             )
             self.peak_artifacts['texts'].append(text)
+
+            # --- 新增：音分横线 ---
+            if note_name and abs(cents) > 0.5:  # 忽略微小偏差
+                # 计算相对宽度
+                cents_abs = min(abs(cents), HORIZONTAL_LINE['max_cent'])
+                width_ratio = cents_abs / HORIZONTAL_LINE['max_cent']
+                line_width = HORIZONTAL_LINE['max_width'] * width_ratio
+                
+                # 计算横线位置
+                y_pos = AMPLITUDE_RANGE[0] + HORIZONTAL_LINE['y_offset']
+                
+                if cents > 0:  # 频率偏高，右对齐
+                    x_start = freq
+                    x_end = freq * (1 + line_width * 0.001)  # 对数坐标适配
+                else:          # 频率偏低，左对齐
+                    x_end = freq
+                    x_start = freq / (1 + line_width * 0.001)
+                    
+                # 绘制横线
+                hline = self.ax.hlines(
+                    y=y_pos,
+                    xmin=x_start,
+                    xmax=x_end,
+                    colors=COLORS['pitch_deviation_line_above'] if cents > 0 else COLORS['pitch_deviation_line_below'],
+                    linewidth=HORIZONTAL_LINE['linewidth'],
+                    alpha=HORIZONTAL_LINE['alpha']
+                )
+                self.peak_artifacts['lines'].append(hline)
             
     def update(self, frame):
         """动画更新函数"""
