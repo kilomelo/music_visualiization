@@ -14,11 +14,6 @@ import platform
 import matplotlib as mpl
 from scipy.signal import find_peaks
 
-# mpl.rcParams['font.sans-serif'] = 'Arial'  # 强制使用系统已安装字体
-# mpl.rcParams['font.family'] = 'sans-serif'
-# mpl.rcParams['axes.unicode_minus'] = False
-# mpl.use('Qt5Agg')  # 使用更稳定的Qt后端
-
 last_time = time.time()
 # 音频输入设备可用状态标志 (True表示检测到可用输入设备)
 device_available = False  
@@ -37,12 +32,13 @@ sr = 44100
 # 音频块大小（单位：采样点数），影响实时处理的延迟和计算效率
 chunk_size = 4096  
 # FFT窗口长度（单位：采样点数），决定频率分辨率（越大分辨率越高）
-n_fft = 8192  
+n_fft = 4096  
 # 分贝转换参考值，用于librosa.amplitude_to_db()计算相对dB值
 ref_value = 1.0  
 
 # 显示参数配置
-USE_SMOOTHED_CURVE = False  # 是否使用插值平滑后的曲线进行显示（True=平滑，False=原始插值）
+USE_SMOOTHED_CURVE = True  # 是否使用插值平滑后的曲线进行显示（True=平滑，False=原始插值）
+USE_SMOOTHED_FOR_PEAKS = True  # True=用插值平滑数据，False=用原始插值数据
 
 # 峰值检测参数配置字典
 PEAK_PARAMS = {
@@ -50,7 +46,7 @@ PEAK_PARAMS = {
     'height': -50,        # 峰值最小高度（单位：dB），绝对幅度阈值
     'distance': 80,       # 峰值间最小间距（单位：插值后数组的索引数），防止邻近假峰
     'min_db': -40,        # 显示标注的最小分贝值，高于此值才会显示文字标注
-    'min_freq': 200,      # 新增：检测的最低频率（Hz）
+    'min_freq': 100,      # 新增：检测的最低频率（Hz）
     'max_freq': 4000,     # 新增：检测的最高频率（Hz） 
     'text_offset': 0.05   # 文本水平偏移比例（基于对数坐标），控制文字与竖线间距
 }
@@ -213,12 +209,12 @@ def main(audio_path):
             try:
                 # 生成平滑曲线（用于峰值检测）
                 f_smooth = interp1d(x_subband[valid_mask], db_subband[valid_mask], 
-                                   kind='cubic', bounds_error=False, fill_value=-120)
+                    kind='cubic', bounds_error=False, fill_value=-120)
                 db_smooth = f_smooth(x_new)
                 
                 # 生成原始插值曲线（用于显示）
                 f_raw = interp1d(x_subband[valid_mask], db_subband[valid_mask],
-                                kind='nearest', bounds_error=False, fill_value=-120)
+                    kind='nearest', bounds_error=False, fill_value=-120)
                 db_raw = f_raw(x_new)
             except:
                 db_smooth = np.full_like(x_new, -120)
@@ -229,12 +225,17 @@ def main(audio_path):
             line.set_ydata(display_db)
             hint_text.set_visible(False)
 
-            # 峰值检测（始终使用平滑数据）
+            # 峰值检测（根据USE_SMOOTHED_FOR_PEAKS选择数据源）   <--- 修改点
             try:
-                # 生成频率范围掩码（仅影响峰值检测）
+                # 生成频率范围掩码
                 freq_mask = (x_new >= PEAK_PARAMS['min_freq']) & (x_new <= PEAK_PARAMS['max_freq'])
                 valid_x = x_new[freq_mask]
-                valid_db = db_smooth[freq_mask]
+                
+                # 根据配置选择数据源                          <--- 新增逻辑
+                if USE_SMOOTHED_FOR_PEAKS:
+                    valid_db = db_smooth[freq_mask]
+                else:
+                    valid_db = db_raw[freq_mask]
                 
                 # 在目标频段内检测峰值
                 peaks, properties = find_peaks(
@@ -258,7 +259,7 @@ def main(audio_path):
                     
                     # 精确频率计算（抛物线插值）
                     for peak_idx in valid_peaks:
-                        # 在原始FFT数据中找到最近点
+                        # 在原始FFT数据中找到最近点（始终基于原始数据） <--- 保持原始数据插值逻辑
                         approx_freq = x_new[peak_idx]
                         nearest_sub = np.argmin(np.abs(x_subband - approx_freq))
                         sub_idx = np.clip(nearest_sub, 1, len(x_subband)-2)
@@ -272,7 +273,10 @@ def main(audio_path):
                         freq_step = x_subband[1] - x_subband[0]
                         precise_freq = x_subband[sub_idx] + delta * freq_step
                         precise_freqs.append(precise_freq)
-                        precise_dbs.append(np.interp(precise_freq, x_new, db_smooth))
+                        
+                        # 根据显示模式选择DB值来源              <--- 与显示模式保持一致
+                        precise_db = np.interp(precise_freq, x_new, display_db)
+                        precise_dbs.append(precise_db)
                     
                     # 按幅度排序取前5
                     top5_indices = np.argsort(precise_dbs)[::-1][:5]
