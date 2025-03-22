@@ -3,9 +3,8 @@ import numpy as np
 from scipy.interpolate import interp1d
 from scipy.signal import find_peaks
 from config import (
-    PEAK_PARAMS, 
-    USE_SMOOTHED_FOR_PEAKS,
-    USE_SMOOTHED_CURVE
+    SPECTRUM_CURVE_LAYER_PARAMS,
+    PEAK_LAYER_PARAMS,
 )
 
 class PeakDetector:
@@ -42,11 +41,11 @@ class PeakDetector:
         :return: 排序后的峰值列表 [(freq, dB), ...]
         """
         # 选择数据源
-        data_source = interp_data['smooth'] if USE_SMOOTHED_FOR_PEAKS else interp_data['raw']
+        data_source = interp_data['smooth'] if PEAK_LAYER_PARAMS['use_smooth_data'] else interp_data['raw']
         
         # 频段筛选
-        freq_mask = (self.x_new >= PEAK_PARAMS['min_freq']) & \
-            (self.x_new <= PEAK_PARAMS['max_freq'])
+        freq_mask = (self.x_new >= PEAK_LAYER_PARAMS['min_freq']) & \
+            (self.x_new <= PEAK_LAYER_PARAMS['max_freq'])
         valid_x = self.x_new[freq_mask]
         valid_db = data_source[freq_mask]
 
@@ -54,9 +53,9 @@ class PeakDetector:
         try:
             peaks, properties = find_peaks(
                 valid_db,
-                prominence=PEAK_PARAMS['prominence'],
-                height=PEAK_PARAMS['height'],
-                distance=PEAK_PARAMS['distance']
+                prominence=PEAK_LAYER_PARAMS['prominence'],
+                height=PEAK_LAYER_PARAMS['height'],
+                distance=PEAK_LAYER_PARAMS['distance']
             )
         except Exception as e:
             raise RuntimeError(f"Peak detection failed: {str(e)}")
@@ -78,7 +77,7 @@ class PeakDetector:
         prev_height = None
         
         for i, (idx, h) in enumerate(zip(sorted_indices, sorted_heights)):
-            h = h + PEAK_PARAMS['db_offset']
+            h = h + PEAK_LAYER_PARAMS['db_offset']
             if i == 0:
                 # 第一个峰值强制保留
                 filtered_indices.append(idx)
@@ -86,7 +85,7 @@ class PeakDetector:
                 continue
                 
             # 关键逻辑：当前分贝值 >= 前一个峰值的分贝值 * dynamic_threshold
-            if h >= prev_height * PEAK_PARAMS['dynamic_threshold']:
+            if h >= prev_height * PEAK_LAYER_PARAMS['dynamic_threshold']:
                 filtered_indices.append(idx)
                 prev_height = h  # 更新为当前分贝值
         # 转换回原始peaks索引顺序
@@ -95,8 +94,8 @@ class PeakDetector:
         # =============== 结束新增代码 ===============
 
         # 筛选显著峰值
-        valid_mask = (properties["prominences"] > PEAK_PARAMS['prominence']) & \
-            (properties["peak_heights"] > PEAK_PARAMS['min_db'])
+        valid_mask = (properties["prominences"] > PEAK_LAYER_PARAMS['prominence']) & \
+            (properties["peak_heights"] > PEAK_LAYER_PARAMS['min_db'])
         valid_mask = valid_mask & np.isin(peaks, dynamic_filtered_peaks)
         valid_peaks = peaks[valid_mask]
 
@@ -113,7 +112,7 @@ class PeakDetector:
             precise_db = np.interp(
                 precise_freq, 
                 self.x_new, 
-                interp_data['smooth' if USE_SMOOTHED_CURVE else 'raw']
+                interp_data['smooth' if SPECTRUM_CURVE_LAYER_PARAMS['smoothed_curve'] else 'raw']
             )
             precise_data.append((precise_freq, precise_db))
 
@@ -121,6 +120,6 @@ class PeakDetector:
         return self._sort_peaks(precise_data)
     
     def _sort_peaks(self, peaks):
-        """排序策略：按幅度取前PEAK_PARAMS['num']，然后按频率排序"""
-        sorted_by_amplitude = sorted(peaks, key=lambda x: x[1], reverse=True)[:PEAK_PARAMS['num']]
+        """排序策略：按幅度取前PEAK_LAYER_PARAMS['num']，然后按频率排序"""
+        sorted_by_amplitude = sorted(peaks, key=lambda x: x[1], reverse=True)[:PEAK_LAYER_PARAMS['num']]
         return sorted(sorted_by_amplitude, key=lambda x: x[0])

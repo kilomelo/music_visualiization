@@ -3,14 +3,14 @@ import numpy as np
 from matplotlib import patheffects
 from peak_detector import PeakDetector
 from pitch_utils import PitchConverter
-from config import *
+from config import BASE_PARAMS, PEAK_LAYER_PARAMS, SPECTRUM_CURVE_LAYER_PARAMS, COLORS
 from visualizer.base_layer import BaseLayer
 
 class PeakLayer(BaseLayer):
     def __init__(self):
         """接收频率轴参数"""
         self.detector = None #PeakDetector(x_subband=x_subband, x_new=x_new)
-        self.pitch_converter = PitchConverter(reference=REFERENCE_PITCH)
+        self.pitch_converter = PitchConverter(reference=BASE_PARAMS['reference_pitch'])
         self.artifacts = {'lines': [], 'texts': []}
         self.ax = None
 
@@ -32,7 +32,7 @@ class PeakLayer(BaseLayer):
             return []
         
         # 音量阈值检查
-        if data_protocol.volume < PEAK_PARAMS['volume_threshold']:
+        if data_protocol.volume < PEAK_LAYER_PARAMS['volume_threshold']:
             return []
         
         if not self.detector:  # 延迟初始化
@@ -44,8 +44,13 @@ class PeakLayer(BaseLayer):
         # 获取频谱数据
         interp_data, db_subband = data_protocol.spectrum
         try:
+            peaks = self.detector.detect_peaks(interp_data, db_subband)
             # 绘制标注
-            self._draw_peaks(self.detector.detect_peaks(interp_data, db_subband))
+            if PEAK_LAYER_PARAMS['visible']:
+                self._draw_peaks(peaks)
+            data_protocol.update(
+                peaks=peaks
+            )
         except Exception as e:
             print(f"峰值渲染失败: {str(e)}")
         return self.artifacts['lines'] + self.artifacts['texts']
@@ -78,9 +83,9 @@ class PeakLayer(BaseLayer):
         """绘制频率竖线"""
         vline = self.ax.vlines(
             x=freq,
-            ymin=AMPLITUDE_RANGE[0],
+            ymin=SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'][0],
             ymax=db,
-            colors=COLORS['peaks'],
+            colors=COLORS['peaks_line'],
             linewidth=1.2,
             alpha=0.8,
             linestyle='--'
@@ -93,15 +98,15 @@ class PeakLayer(BaseLayer):
         text_line2 = f"{note_name} {int(cents):+d}" if note_name else ""
         
         # 动态计算文本位置
-        text_x = freq * (1 + PEAK_PARAMS['text_x_offset'])
-        text_y = AMPLITUDE_RANGE[0] + PEAK_PARAMS['text_y_offset'] + PEAK_PARAMS['text_fontsize'] * (index % 2)
+        text_x = freq * (1 + PEAK_LAYER_PARAMS['text_x_offset'])
+        text_y = SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'][0] + PEAK_LAYER_PARAMS['text_y_offset'] + PEAK_LAYER_PARAMS['text_fontsize'] * (index % 2)
         
         text = self.ax.text(
             text_x,
             text_y,
             f"{text_line1}\n{text_line2}",
-            color=COLORS['peaks'],
-            fontsize=PEAK_PARAMS['text_fontsize'],
+            color=COLORS['peaks_hint_text'],
+            fontsize=PEAK_LAYER_PARAMS['text_fontsize'],
             ha='left',
             va='bottom',
             bbox=dict(
@@ -119,21 +124,21 @@ class PeakLayer(BaseLayer):
     def _draw_cents_line(self, freq, cents):
         """绘制音分偏差横线"""
         # 计算线宽
-        cent_abs = min(abs(cents), HORIZONTAL_LINE['max_cent'])
-        width_ratio = cent_abs / HORIZONTAL_LINE['max_cent']
-        line_width = HORIZONTAL_LINE['max_width'] * width_ratio
+        cent_abs = min(abs(cents), PEAK_LAYER_PARAMS['deviation_max_cent'])
+        width_ratio = cent_abs / PEAK_LAYER_PARAMS['deviation_max_cent']
+        line_width = PEAK_LAYER_PARAMS['deviation_max_width'] * width_ratio
         
         # 计算位置
-        y_pos = AMPLITUDE_RANGE[0] + HORIZONTAL_LINE['y_offset']
+        y_pos = SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'][0]
         
         if cents > 0:
             x_start = freq
             x_end = freq * (1 + line_width * 0.001)  # 对数坐标适配
-            color = COLORS['cents_above']
+            color = COLORS['peaks_cents_above']
         else:
             x_end = freq
             x_start = freq / (1 + line_width * 0.001)
-            color = COLORS['cents_below']
+            color = COLORS['peaks_cents_below']
         
         # 绘制横线
         hline = self.ax.hlines(
@@ -141,8 +146,7 @@ class PeakLayer(BaseLayer):
             xmin=x_start,
             xmax=x_end,
             colors=color,
-            linewidth=HORIZONTAL_LINE['linewidth'],
-            alpha=HORIZONTAL_LINE['alpha'],
-            zorder=3  # 确保在频谱线上方
+            linewidth=PEAK_LAYER_PARAMS['deviation_linewidth'],
+            alpha=1.0,
         )
         self.artifacts['lines'].append(hline)

@@ -9,13 +9,7 @@ from matplotlib.animation import FuncAnimation
 from audio_processor import AudioProcessor, FileAudioProcessor
 from peak_detector import PeakDetector
 from pitch_utils import PitchConverter
-
-from config import (
-    FREQ_RANGE, AMPLITUDE_RANGE, COLORS,
-    SAMPLE_RATE, N_FFT, USE_SMOOTHED_CURVE,
-    USE_SMOOTHED_FOR_PEAKS, PEAK_PARAMS, REF_VALUE,
-    REFERENCE_PITCH, HORIZONTAL_LINE
-)
+from config import COLORS, BASE_PARAMS, PEAK_LAYER_PARAMS
 
 class DataProtocol:
     def __init__(self):
@@ -48,7 +42,7 @@ class BaseVisualizer:
             # 实时音频输入模式
             if isinstance(self.audio_processor, AudioProcessor):
                 if not self.audio_processor.device_available:
-                    return np.zeros(N_FFT)
+                    return np.zeros()
                 chunk = self.audio_processor.get_latest_block()
                 
             # 文件播放模式
@@ -62,7 +56,7 @@ class BaseVisualizer:
             
             # 数据标准化
             if chunk is None:
-                return np.zeros(N_FFT)
+                return np.zeros(BASE_PARAMS['n_fft'])
                 
             # 统一转换为单声道
             if len(chunk.shape) > 1:
@@ -72,7 +66,7 @@ class BaseVisualizer:
             
         except Exception as e:
             print(f"音频数据获取失败: {str(e)}")
-            return np.zeros(N_FFT)  # 返回静音数据防止崩溃
+            return np.zeros(BASE_PARAMS['n_fft'])  # 返回静音数据防止崩溃
 
     def _init_plot(self):
         """初始化基础图表"""
