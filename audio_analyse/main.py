@@ -1,9 +1,9 @@
+# main.py
 import sys
 from audio_processor import AudioProcessor, FileAudioProcessor
 from visualizer.base_visualizer import BaseVisualizer
 from visualizer.spectrum_curve_layer import SpectrumCurveLayer
 from visualizer.peak_layer import PeakLayer
-from visualizer.melody_layer import MelodyLayer
 
 def main():
     if len(sys.argv) > 1:  # 文件模式

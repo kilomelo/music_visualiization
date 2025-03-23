@@ -24,7 +24,7 @@ class SpectrumCurveLayer(BaseLayer):
         self.ax = ax
         self.line, = self.ax.plot([], [], color=COLORS['spectrum_curve'], lw=1.2, alpha=0.8)
         self.ax.set_xlim(self.x_subband[0], self.x_subband[-1])
-        self.ax.set_ylim(*SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'])
+        self.ax.set_ylim(*SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'])
 
     def _compute_spectrum(self, chunk):
         """核心频谱计算逻辑"""

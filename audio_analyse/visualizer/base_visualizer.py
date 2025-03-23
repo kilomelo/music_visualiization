@@ -1,4 +1,4 @@
-# base_visualizer.py
+# visualizer/base_visualizer.py
 import numpy as np
 import librosa
 from scipy.interpolate import interp1d

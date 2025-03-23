@@ -83,7 +83,7 @@ class PeakLayer(BaseLayer):
         """绘制频率竖线"""
         vline = self.ax.vlines(
             x=freq,
-            ymin=SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'][0],
+            ymin=SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'][0],
             ymax=db,
             colors=COLORS['peaks_line'],
             linewidth=1.2,
@@ -99,7 +99,7 @@ class PeakLayer(BaseLayer):
         
         # 动态计算文本位置
         text_x = freq * (1 + PEAK_LAYER_PARAMS['text_x_offset'])
-        text_y = SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'][0] + PEAK_LAYER_PARAMS['text_y_offset'] + PEAK_LAYER_PARAMS['text_fontsize'] * (index % 2)
+        text_y = SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'][0] + PEAK_LAYER_PARAMS['text_y_offset'] + PEAK_LAYER_PARAMS['text_fontsize'] * (index % 2)
         
         text = self.ax.text(
             text_x,
@@ -129,7 +129,7 @@ class PeakLayer(BaseLayer):
         line_width = PEAK_LAYER_PARAMS['deviation_max_width'] * width_ratio
         
         # 计算位置
-        y_pos = SPECTRUM_CURVE_LAYER_PARAMS['amplitude_Range'][0]
+        y_pos = SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'][0]
         
         if cents > 0:
             x_start = freq

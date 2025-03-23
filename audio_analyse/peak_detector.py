@@ -2,10 +2,7 @@
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.signal import find_peaks
-from config import (
-    SPECTRUM_CURVE_LAYER_PARAMS,
-    PEAK_LAYER_PARAMS,
-)
+from config import SPECTRUM_CURVE_LAYER_PARAMS, PEAK_LAYER_PARAMS
 
 class PeakDetector:
     def __init__(self, x_subband, x_new):
@@ -60,7 +57,6 @@ class PeakDetector:
         except Exception as e:
             raise RuntimeError(f"Peak detection failed: {str(e)}")
 
-        # =============== 修正后的动态阈值筛选 ===============
         # 获取所有峰值的频率和幅度（原始分贝值）
         peak_indices = peaks
         peak_freqs = valid_x[peak_indices]
@@ -91,7 +87,6 @@ class PeakDetector:
         # 转换回原始peaks索引顺序
         mask = np.isin(peak_indices, filtered_indices)
         dynamic_filtered_peaks = peak_indices[mask]
-        # =============== 结束新增代码 ===============
 
         # 筛选显著峰值
         valid_mask = (properties["prominences"] > PEAK_LAYER_PARAMS['prominence']) & \

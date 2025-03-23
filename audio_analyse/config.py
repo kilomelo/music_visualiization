@@ -7,9 +7,9 @@ BASE_PARAMS = {
     # 音频采样率（单位：Hz），标准CD音质采样率
     'sample_rate': 44100,
     # 音频块大小（单位：采样点数），影响实时处理的延迟和计算效率
-    'chunk_size': 8192,
+    'chunk_size': 4096,
     # FFT窗口长度（单位：采样点数），决定频率分辨率（越大分辨率越高）
-    'n_fft': 8192,
+    'n_fft': 4096,
     # 分贝转换参考值，用于librosa.amplitude_to_db()计算相对dB值
     'ref_value': 1.0,
     # 频谱处理范围(Hz)
@@ -30,7 +30,7 @@ COLORS = {
 SPECTRUM_CURVE_LAYER_PARAMS = {
     'visible': True,                # 是否显示该层
     'smoothed_curve': False,        # 是否使用平滑曲线
-    'amplitude_Range': (-60, 60),   # 幅度显示范围(dB)
+    'amplitude_range': (-60, 60),   # 幅度显示范围(dB)
 }
 
 # 峰值层参数
@@ -57,13 +57,5 @@ PEAK_LAYER_PARAMS = {
 # 旋律层参数
 MELODY_LAYER_PARAMS = {
     'enable': True,               # 是否启用该层
-    'time_window': 10,            # 时间窗口（秒）
-    'min_freq': 80,               # 频率最小值
-    'max_freq': 8000,             # 频率最大值
-    'volume_threshold': -40,      # 音量阈值（dB）
-    'percent_threshold': 0.3,     # 百分比阈值（30%）
-    'colormap': 'viridis',        # 颜色映射
-    'color_range': (-60, 0),      # 颜色值范围
-    'point_size': 15,              # 点的大小
-    'time_to_freq_ratio': 0.2  # 时间轴占整个频率轴的比例
+
 }
