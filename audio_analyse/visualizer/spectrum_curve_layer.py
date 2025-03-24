@@ -19,12 +19,21 @@ class SpectrumCurveLayer(BaseLayer):
         x_new = np.logspace(np.log10(BASE_PARAMS['freq_range'][0]), np.log10(BASE_PARAMS['freq_range'][1]), 2000)
         return x_subband, x_new
 
-    def initialize(self, fig, ax):
+    def initialize(self, fig, position):
         """初始化频谱线"""
-        self.ax = ax
-        self.line, = self.ax.plot([], [], color=COLORS['spectrum_curve'], lw=1.2, alpha=0.8)
-        self.ax.set_xlim(self.x_subband[0], self.x_subband[-1])
+        self.ax = fig.add_axes(position)
+        self.ax.set_xscale('log')
+        self.ax.set_yscale('linear')
+        self.ax.set_xlim(*BASE_PARAMS['freq_range'])
+        # self.ax.set_xlim(self.x_subband[0], self.x_subband[-1])
         self.ax.set_ylim(*SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'])
+        self.ax.grid(True, linestyle='--', alpha=0.6)
+        self.line, = self.ax.plot([], [],
+            color=COLORS['spectrum_curve'],
+            lw=SPECTRUM_CURVE_LAYER_PARAMS['line_width'],
+            alpha=SPECTRUM_CURVE_LAYER_PARAMS['alpha'],
+            zorder = SPECTRUM_CURVE_LAYER_PARAMS['zorder'],
+            )
 
     def _compute_spectrum(self, chunk):
         """核心频谱计算逻辑"""

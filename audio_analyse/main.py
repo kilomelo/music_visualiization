@@ -4,6 +4,7 @@ from audio_processor import AudioProcessor, FileAudioProcessor
 from visualizer.base_visualizer import BaseVisualizer
 from visualizer.spectrum_curve_layer import SpectrumCurveLayer
 from visualizer.peak_layer import PeakLayer
+from visualizer.melody_layer import MelodyLayer
 
 def main():
     if len(sys.argv) > 1:  # 文件模式
@@ -12,7 +13,7 @@ def main():
     else:                  # 实时模式
         audio_processor = AudioProcessor()
 
-    visualizer = BaseVisualizer(audio_processor, layers=[SpectrumCurveLayer(), PeakLayer()])
+    visualizer = BaseVisualizer(audio_processor, layers=[SpectrumCurveLayer(), PeakLayer(), MelodyLayer()])
     visualizer.start_animation()
     
     # 文件模式需要显式清理

@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 
 class BaseLayer(ABC):
     @abstractmethod
-    def initialize(self, fig, ax):
+    def initialize(self, fig, position):
         """初始化绘图资源"""
         pass
 

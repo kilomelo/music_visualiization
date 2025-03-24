@@ -9,7 +9,10 @@ from matplotlib.animation import FuncAnimation
 from audio_processor import AudioProcessor, FileAudioProcessor
 from peak_detector import PeakDetector
 from pitch_utils import PitchConverter
-from config import COLORS, BASE_PARAMS, PEAK_LAYER_PARAMS
+from config import COLORS, BASE_PARAMS
+from visualizer.spectrum_curve_layer import SpectrumCurveLayer
+from visualizer.peak_layer import PeakLayer
+from visualizer.melody_layer import MelodyLayer
 
 class DataProtocol:
     def __init__(self):
@@ -18,6 +21,7 @@ class DataProtocol:
         self.spectrum = None    # 频谱数据 (interp_data, db_subband)
         self.volume = -np.inf   # 总体音量
         self.peaks = []         # 峰值数据
+        self.current_time = 0.0 # 当前时间
 
     def update(self, **kwargs):
         """安全更新数据字段"""
@@ -33,8 +37,9 @@ class BaseVisualizer:
         """
         self.audio_processor = audio_processor
         self.layers = layers
-        self.fig, self.ax = self._init_plot()
-        self._init_layers()
+        self.fig, pos = self._init_base_plot()
+        for layer in self.layers:
+            layer.initialize(self.fig, pos)  # 使用独立坐标轴
 
     def _get_audio_chunk(self):
         """核心音频数据获取方法"""
@@ -68,18 +73,15 @@ class BaseVisualizer:
             print(f"音频数据获取失败: {str(e)}")
             return np.zeros(BASE_PARAMS['n_fft'])  # 返回静音数据防止崩溃
 
-    def _init_plot(self):
-        """初始化基础图表"""
-        fig, ax = plt.subplots(figsize=(12, 6))
-        ax.set_xscale('log')
-        ax.grid(True, linestyle='--', alpha=0.6)
-        return fig, ax
-
-    def _init_layers(self):
-        """初始化所有图层"""
-        for layer in self.layers:
-            layer.initialize(self.fig, self.ax)
-
+    def _init_base_plot(self):
+        """创建基础画布并返回共享位置信息"""
+        fig = plt.figure(figsize=BASE_PARAMS['plot_size'])
+        # 创建占位坐标轴用于获取默认布局位置
+        ax = fig.add_subplot(111)
+        base_position = ax.get_position()
+        ax.remove()  # 移除占位坐标轴
+        return fig, base_position
+    
     def update(self, frame):
         """动画更新函数"""
         try:
@@ -88,13 +90,13 @@ class BaseVisualizer:
             
             # 初始化数据容器
             data = DataProtocol()
-            
+            current_time = self.audio_processor.get_current_time()
+            data.update(current_time=current_time)
             # 各图层处理数据
             artists = []
             for layer in self.layers:
                 layer_artists = layer.process(chunk, data)
                 artists.extend(layer_artists)
-            
             return artists
         
         except Exception as e:

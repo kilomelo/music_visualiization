@@ -7,15 +7,17 @@ BASE_PARAMS = {
     # 音频采样率（单位：Hz），标准CD音质采样率
     'sample_rate': 44100,
     # 音频块大小（单位：采样点数），影响实时处理的延迟和计算效率
-    'chunk_size': 4096,
+    'chunk_size': 2048,
     # FFT窗口长度（单位：采样点数），决定频率分辨率（越大分辨率越高）
-    'n_fft': 4096,
+    'n_fft': 2048,
     # 分贝转换参考值，用于librosa.amplitude_to_db()计算相对dB值
     'ref_value': 1.0,
     # 频谱处理范围(Hz)
     'freq_range': (200, 4000),
     # 标准音高 (Hz)，可设为440.0或442.0等常用值
     'reference_pitch': 442.0,
+    # 图表尺寸
+    'plot_size': (12, 6),
 }
 
 COLORS = {
@@ -24,19 +26,24 @@ COLORS = {
     'peaks_hint_text': 'darkred',
     'peaks_cents_above': 'red',
     'peaks_cents_below': 'cyan',
+    'melody_colormap': 'YlGn',
 }
 
 # 频谱曲线层参数
 SPECTRUM_CURVE_LAYER_PARAMS = {
     'visible': True,                # 是否显示该层
+    'zorder': 0,                    # 图层顺序，值越大越上层
     'smoothed_curve': False,        # 是否使用平滑曲线
     'amplitude_range': (-60, 60),   # 幅度显示范围(dB)
+    'line_width': 1.0,              # 线宽
+    'alpha': 0.8,                   # 透明度
 }
 
 # 峰值层参数
 PEAK_LAYER_PARAMS = {
-    'visible': True,             # 是否显示该层
-    'use_smooth_data': True,     # 使用平滑数据检测峰值
+    'visible': True,            # 是否显示该层
+    'zorder': 2,                # 图层顺序，值越大越上层
+    'use_smooth_data': True,    # 使用平滑数据检测峰值
     'prominence': 5.0,          # 峰值最小突出度（单位：dB），用于排除微小波动
     'height': -40.0,            # 峰值最小高度（单位：dB），绝对幅度阈值
     'distance': 80.0,           # 峰值间最小间距（单位：插值后数组的索引数），防止邻近假峰
@@ -52,10 +59,14 @@ PEAK_LAYER_PARAMS = {
     'text_y_offset': 5,         # 文本垂直偏移比例（基于图表底部）
     'deviation_max_width': 100, # 最大宽度（单位：点）
     'deviation_max_cent': 25,   # 最大音分范围（绝对值）
-    'deviation_linewidth': 20,  # 线宽
+    'deviation_linewidth': 30,  # 线宽
 }
 # 旋律层参数
 MELODY_LAYER_PARAMS = {
-    'enable': True,               # 是否启用该层
-
+    'visible': True,
+    'zorder': 1,                # 图层顺序，值越大越上层
+    'time_window': 10,
+    'volume_range': (-60, 0),
+    'point_size': 15,           # 调大点确保可见
+    'alpha': 0.3,
 }
