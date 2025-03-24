@@ -10,9 +10,14 @@ class BaseLayer(ABC):
     @abstractmethod
     def process(self, chunk, data_protocol):
         """
-        处理音频数据并返回绘图元素列表
+        处理音频数据
         :param chunk: 原始音频块
         :param data_protocol: 数据共享容器
+        """
+        pass
+    @abstractmethod
+    def draw(self, data_protocol):
+        """绘制绘图元素
         :return: list[Artist] 需要渲染的绘图元素
         """
         pass

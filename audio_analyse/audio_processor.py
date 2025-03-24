@@ -99,12 +99,12 @@ class FileAudioProcessor:
         self.audio_blocks = []
         self.current_frame = 0
         self.data_ready = threading.Event()
+        self.lock = threading.Lock()  # 线程安全锁
         self.stream = None
         self.loop_playback = True  # 新增循环播放标志
         # 从配置获取参数
         self.sample_rate = BASE_PARAMS['sample_rate']
         self.chunk_size = BASE_PARAMS['chunk_size']
-        
         self._load_file()
 
     def _load_file(self):
@@ -131,18 +131,19 @@ class FileAudioProcessor:
 
     def start_stream(self):
         """启动文件播放流"""
-        def callback(outdata, frames, time_info, status):
+        def _audio_callback(outdata, frames, time_info, status):
             try:
-                if self.current_frame < len(self.audio_blocks):
-                    outdata[:] = self.audio_blocks[self.current_frame].reshape(-1, 1)
-                    self.current_frame += 1
-                    self.data_ready.set()
-                else:
-                    if self.loop_playback:  # 循环逻辑
-                        self.current_frame = 0
-                        print("\n循环播放")
+                with self.lock:
+                    if self.current_frame < len(self.audio_blocks):
+                        outdata[:] = self.audio_blocks[self.current_frame].reshape(-1, 1)
+                        self.current_frame += 1
+                        self.data_ready.set()
                     else:
-                        raise sd.CallbackStop
+                        if self.loop_playback:  # 循环逻辑
+                            self.current_frame = 0
+                            print("\n循环播放")
+                        else:
+                            raise sd.CallbackStop
             except Exception as e:
                 print(f"播放异常: {str(e)}")
                 raise sd.CallbackStop
@@ -151,22 +152,24 @@ class FileAudioProcessor:
             samplerate=self.sample_rate,
             channels=1,
             blocksize=self.chunk_size,
-            callback=callback,
+            callback=_audio_callback,
             dtype='float32'
         )
         self.stream.start()
 
     def get_latest_block(self):
         """返回带时间戳的有效数据"""
-        if self.current_frame == 0:
-            # 返回预静音数据
-            return np.zeros(self.chunk_size) + 1e-6  # 避免零值问题
-        return self.audio_blocks[self.current_frame - 1]
+        with self.lock:
+            if self.current_frame == 0:
+                # 返回预静音数据
+                return np.zeros(self.chunk_size) + 1e-6  # 避免零值问题
+            return self.audio_blocks[self.current_frame - 1]
 
     def get_current_time(self):
         """增加时间偏移防止零值"""
-        base_time = (self.current_frame * self.chunk_size) / self.sample_rate
-        return max(base_time, 0.001)  # 确保最小正时间
+        with self.lock:
+            base_time = (self.current_frame * self.chunk_size) / self.sample_rate
+            return max(base_time, 0.001)  # 确保最小正时间
 
     def cleanup(self):
         """清理资源"""

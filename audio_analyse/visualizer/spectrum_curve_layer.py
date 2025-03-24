@@ -84,7 +84,11 @@ class SpectrumCurveLayer(BaseLayer):
             spectrum=(interp_data, db_subband),
             volume=volume
         )
-        if SPECTRUM_CURVE_LAYER_PARAMS['visible']:
-            # 更新频谱线
-            self.line.set_data(self.x_new, interp_data['smooth'] if SPECTRUM_CURVE_LAYER_PARAMS['smoothed_curve'] else interp_data['raw'])
+        
+    
+    def draw(self, data_protocol):
+        if not SPECTRUM_CURVE_LAYER_PARAMS['visible']: return []
+        # 更新频谱线
+        interp_data = data_protocol.spectrum[0]
+        self.line.set_data(self.x_new, interp_data['smooth'] if SPECTRUM_CURVE_LAYER_PARAMS['smoothed_curve'] else interp_data['raw'])
         return [self.line]

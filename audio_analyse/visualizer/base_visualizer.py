@@ -1,5 +1,8 @@
 # visualizer/base_visualizer.py
 import numpy as np
+import time
+import threading
+from collections import deque
 import librosa
 from scipy.interpolate import interp1d
 from scipy.signal import find_peaks
@@ -22,6 +25,7 @@ class DataProtocol:
         self.volume = -np.inf   # 总体音量
         self.peaks = []         # 峰值数据
         self.current_time = 0.0 # 当前时间
+        self.artists = []
 
     def update(self, **kwargs):
         """安全更新数据字段"""
@@ -40,6 +44,43 @@ class BaseVisualizer:
         self.fig, pos = self._init_base_plot()
         for layer in self.layers:
             layer.initialize(self.fig, pos)  # 使用独立坐标轴
+
+        self._init_render_pipeline()
+
+    def _init_render_pipeline(self):
+        """初始化渲染管线"""
+        # 共享数据缓冲区
+        self.data_buffer = deque(maxlen=3)  # 缓冲最近3帧数据
+        self.latest_artists = []
+        
+        # 控制参数
+        self.processing = True
+        self.render_interval = BASE_PARAMS['render_interval']
+        self.compute_interval = BASE_PARAMS['compute_interval']
+        
+        # 创建独立线程
+        self.compute_thread = threading.Thread(target=self._compute_loop)
+        self.compute_thread.start()
+
+    def _compute_loop(self):
+        """高频计算循环（生产者）"""
+        while self.processing:
+            start_time = time.time()
+            if self.audio_processor.data_ready.is_set():
+                # 获取并处理数据
+                chunk = self._get_audio_chunk()
+                if chunk is not None:
+                    data = DataProtocol()
+                    data.update(current_time=self.audio_processor.get_current_time())
+                    for layer in self.layers:
+                        layer.process(chunk, data)
+                    self.data_buffer.append(data)
+                self.audio_processor.data_ready.clear()
+                
+            # 精确控制计算频率
+            elapsed = time.time() - start_time
+            sleep_time = max(0, self.compute_interval - elapsed)
+            time.sleep(sleep_time)
 
     def _get_audio_chunk(self):
         """核心音频数据获取方法"""
@@ -83,24 +124,24 @@ class BaseVisualizer:
         return fig, base_position
     
     def update(self, frame):
-        """动画更新函数"""
+        """低频渲染更新（消费者）"""
         try:
-            # 获取音频块
-            chunk = self._get_audio_chunk()
-            
-            # 初始化数据容器
-            data = DataProtocol()
-            current_time = self.audio_processor.get_current_time()
-            data.update(current_time=current_time)
-            # 各图层处理数据
-            artists = []
-            for layer in self.layers:
-                layer_artists = layer.process(chunk, data)
-                artists.extend(layer_artists)
-            return artists
-        
+            # 获取最新数据
+            if self.data_buffer:
+                data = self.data_buffer.pop()
+                artists = []
+                for layer in self.layers:
+                    a = layer.draw(data)
+                    if a is None:
+                        print(f'{layer}渲染失败')
+                    # elif a == []:
+                        # print(f'{layer}渲染为空')
+                    else: artists.extend(a)
+                self.latest_artists = artists
+                
+            return self.latest_artists
         except Exception as e:
-            print(f"更新失败: {str(e)}")
+            print(f"渲染失败: {str(e)}")
             return []
 
     def start_animation(self):
@@ -108,8 +149,13 @@ class BaseVisualizer:
         ani = FuncAnimation(
             self.fig, 
             self.update,
-            interval=10,
+            interval=self.render_interval*1000,
             blit=True,
             cache_frame_data=False
         )
         plt.show()
+
+    def cleanup(self):
+        """清理资源"""
+        self.processing = False
+        self.compute_thread.join()

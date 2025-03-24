@@ -28,9 +28,8 @@ class PeakLayer(BaseLayer):
         
     def process(self, chunk, data_protocol):
         """
-        渲染峰值标注
-        :param spectrum_data: 元组 (interp_data, db_subband, current_volume)
-        :return: 所有绘图元素的列表
+        处理峰值数据
+        :param data_protocol
         """
         self._clear_artifacts()
         if (data_protocol.x_subband is None) or \
@@ -52,17 +51,20 @@ class PeakLayer(BaseLayer):
         interp_data, db_subband = data_protocol.spectrum
         try:
             peaks = self.detector.detect_peaks(interp_data, db_subband)
-            # 绘制标注
-            if PEAK_LAYER_PARAMS['visible']:
-                self._draw_peaks(peaks)
             data_protocol.update(
                 peaks=peaks
             )
+            
         except Exception as e:
-            print(f"峰值渲染失败: {str(e)}")
+            print(f"峰值计算失败: {str(e)}")
+
+    def draw(self, data_protocol):
+        """绘制峰值"""
+        # 绘制标注
+        if not PEAK_LAYER_PARAMS['visible']: return []
+        self._draw_peaks(data_protocol.peaks)
         return self.artifacts['lines'] + self.artifacts['texts']
-
-
+            
     def _clear_artifacts(self):
         """清除旧的绘图元素"""
         for artist in self.artifacts['lines'] + self.artifacts['texts']:

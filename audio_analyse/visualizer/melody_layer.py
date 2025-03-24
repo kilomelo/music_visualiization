@@ -49,16 +49,19 @@ class MelodyLayer(BaseLayer):
         
         # 过滤无效时间
         if current_time <= 0:
-            return []
+            return
 
         # 时间窗口动态调整
         visible_start = current_time - self.time_window
         self.ax.set_xlim(visible_start, current_time)  # 保证最小值
         # 添加新数据点
-        for freq, _ in peaks:
-            self.times.append(current_time)
-            self.freqs.append(freq)
-            self.volumes.append(volume)
+        for i, (freq, db) in enumerate(peaks):
+            if i == len(peaks) - 1 or \
+                (db + MELODY_LAYER_PARAMS['peak_db_offset']) > MELODY_LAYER_PARAMS['main_peak_threshold'] * (peaks[i + 1][1] + MELODY_LAYER_PARAMS['peak_db_offset']):
+                self.times.append(current_time)
+                self.freqs.append(freq)
+                self.volumes.append(volume)
+                break
 
         # 限制数据存储量
         cutoff = current_time - self.time_window
@@ -72,13 +75,15 @@ class MelodyLayer(BaseLayer):
             self.times.clear()
             self.freqs.clear()
             self.volumes.clear()
-        if MELODY_LAYER_PARAMS['visible']:
-            # 更新图形数据
-            if self.times:
-                self.scatter.set_offsets(np.column_stack([self.times, self.freqs]))
-                self.scatter.set_array(np.array(self.volumes))
-            else:
-                self.scatter.set_offsets(np.empty((0, 2)))
-                self.scatter.set_array(np.array([]))
+        
+    def draw(self, data_protocol):
+        if not MELODY_LAYER_PARAMS['visible']: return []
+        # 更新图形数据
+        if self.times:
+            self.scatter.set_offsets(np.column_stack([self.times, self.freqs]))
+            self.scatter.set_array(np.array(self.volumes))
+        else:
+            self.scatter.set_offsets(np.empty((0, 2)))
+            self.scatter.set_array(np.array([]))
 
         return [self.scatter]
