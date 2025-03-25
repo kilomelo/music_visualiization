@@ -153,9 +153,10 @@ class BaseVisualizer:
             blit=True,
             cache_frame_data=False
         )
+        self.fig.canvas.mpl_connect('close_event', self.cleanup)
         plt.show()
 
-    def cleanup(self):
+    def cleanup(self, event):
         """清理资源"""
         self.processing = False
         self.compute_thread.join()

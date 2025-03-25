@@ -31,7 +31,6 @@ class PeakLayer(BaseLayer):
         处理峰值数据
         :param data_protocol
         """
-        self._clear_artifacts()
         if (data_protocol.x_subband is None) or \
             (data_protocol.x_new is None) or \
             (data_protocol.spectrum is None):
@@ -62,19 +61,8 @@ class PeakLayer(BaseLayer):
         """绘制峰值"""
         # 绘制标注
         if not PEAK_LAYER_PARAMS['visible']: return []
-        self._draw_peaks(data_protocol.peaks)
-        return self.artifacts['lines'] + self.artifacts['texts']
-            
-    def _clear_artifacts(self):
-        """清除旧的绘图元素"""
-        for artist in self.artifacts['lines'] + self.artifacts['texts']:
-            if artist:
-                artist.remove()
-        self.artifacts = {'lines': [], 'texts': []}
-
-    def _draw_peaks(self, sorted_peaks):
-        """绘制所有峰值标注"""
-        for i, (freq, _) in enumerate(sorted_peaks):
+        self._clear_artifacts()
+        for i, (freq, _) in enumerate(data_protocol.peaks):
             # 获取音高信息
             note_name, cents = self.pitch_converter.get_nearest_pitch_info(freq)
             # 绘制频率竖线
@@ -84,6 +72,14 @@ class PeakLayer(BaseLayer):
             # 绘制音分横线
             if note_name and abs(cents) >= 1:
                 self._draw_cents_line(freq, cents)
+        return self.artifacts['lines'] + self.artifacts['texts']
+            
+    def _clear_artifacts(self):
+        """清除旧的绘图元素"""
+        for artist in self.artifacts['lines'] + self.artifacts['texts']:
+            if artist:
+                artist.remove()
+        self.artifacts = {'lines': [], 'texts': []}
 
     def _draw_vertical_line(self, freq):
         """绘制频率竖线"""
