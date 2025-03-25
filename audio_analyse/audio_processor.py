@@ -1,71 +1,114 @@
-# audio_processor.py - 处理音频输入输出
+# audio_processor.py - 音频处理模块
 import sounddevice as sd
 import librosa
 import numpy as np
 from collections import deque
 import threading
 import time
+from abc import ABC, abstractmethod
 from config import BASE_PARAMS
 
-class BaseAudioProcessor:
+class BaseAudioProcessor(ABC):
+    """音频处理器抽象基类，定义公共接口和基础功能"""
+    def __init__(self, default_sample_rate: int, default_chunk_size: int):
+        """
+        初始化基础音频参数和组件
+        :param default_sample_rate: 默认采样率（Hz）
+        :param default_chunk_size: 音频块大小（采样点数）
+        """
+        self.sample_rate = default_sample_rate
+        self.chunk_size = default_chunk_size
+        self.data_ready = threading.Event()  # 数据就绪事件
+        self.lock = threading.Lock()         # 线程安全锁
+        self._observers = []                 # 参数观察者列表
+
+    def add_params_observer(self, observer: callable) -> None:
+        """
+        添加参数变化观察者
+        :param observer: 观察者回调函数，格式：func(sample_rate: int, chunk_size: int)
+        """
+        if observer not in self._observers:
+            self._observers.append(observer)
+            self._notify_observers()
+
+    def _notify_observers(self) -> None:
+        """通知所有观察者参数已更新"""
+        params = (self.sample_rate, self.chunk_size)
+        for observer in self._observers:
+            if callable(observer):
+                observer(*params)
+            elif hasattr(observer, 'on_audio_params_changed'):
+                observer.on_audio_params_changed(*params)
+
+    @abstractmethod
+    def get_latest_block(self) -> np.ndarray:
+        """获取最新音频块（需子类实现）"""
+        pass
+
+    @abstractmethod
+    def get_current_time(self) -> float:
+        """获取当前处理时间（需子类实现）"""
+        pass
+
+class RealtimeAudioProcessor(BaseAudioProcessor):
+    """实时音频输入处理器"""
     def __init__(self):
-        # 从配置获取参数
-        self.sample_rate = BASE_PARAMS['default_sample_rate']
-        self.chunk_size = BASE_PARAMS['chunk_size']
-        self.stream = None
-        self.audio_blocks = deque(maxlen=100)
-        self.device_available = False
-        self.data_ready = threading.Event()
-        self.processed_blocks = 0  # 新增块计数器
-        self.start_time = time.time()
-        self._init_device_monitor()
-        self.lock = threading.Lock()  # 线程安全锁
-        self._observers = []
-
-    def _init_device_monitor(self):
-        """设备状态监控线程"""
-        self.monitor_thread = threading.Thread(
-            target=self._device_monitor, 
-            daemon=True
+        super().__init__(
+            default_sample_rate=BASE_PARAMS['default_sample_rate'],
+            default_chunk_size=BASE_PARAMS['chunk_size']
         )
-        self.monitor_thread.start()
+        self.audio_blocks = deque(maxlen=100)  # 环形缓冲区存储最近100个块
+        self.device_available = False        # 输入设备状态
+        self.processed_blocks = 0            # 已处理块计数器
+        self.start_time = time.time()        # 处理开始时间
+        self.stream = None                   # 音频流对象
+        self._init_device_monitor()          # 启动设备监控线程
 
-    def _device_monitor(self):
-        """持续监测输入设备状态"""
-        while True:
-            try:
-                devices = sd.query_devices()
-                has_input = False
-                for d in devices:
-                    if d['max_input_channels'] > 0:
-                        has_input = True
-                        self.sample_rate = d['default_samplerate']
-                if has_input != self.device_available:
-                    self.device_available = has_input
-                    self._handle_device_change()
-                    
-            except Exception as e:
-                print(f"设备查询错误: {e}")
-            time.sleep(BASE_PARAMS['device_check_interval'])
+    def _init_device_monitor(self) -> None:
+        """启动独立的设备状态监控线程"""
+        def monitor_task():
+            while True:
+                try:
+                    devices = sd.query_devices()
+                    has_input = False
+                    for d in devices:
+                        if d['max_input_channels'] > 0:
+                            has_input = True
+                            self.sample_rate = d['default_samplerate']
+                    if has_input != self.device_available:
+                        self.device_available = has_input
+                        self._handle_device_change()
 
-    def _handle_device_change(self):
-        """设备状态变化处理"""
+                        
+                except Exception as e:
+                    print(f"设备监控异常: {e}")
+                time.sleep(BASE_PARAMS['device_check_interval'])
+
+        threading.Thread(
+            target=monitor_task,
+            daemon=True
+        ).start()
+
+    def _handle_device_change(self) -> None:
+        """处理设备连接/断开事件"""
         if self.device_available:
+            print("检测到输入设备，启动音频流...")
             self._notify_observers()
             self._start_stream()
         else:
+            print("输入设备已断开")
             self._stop_stream()
 
-    def _audio_callback(self, indata, frames, time_info, status):
-        """音频输入回调"""
+    def _audio_callback(self, indata: np.ndarray, *_) -> None:
+        """音频输入回调（由sounddevice驱动）"""
         with self.lock:
             self.audio_blocks.append(indata[:, 0].copy())
-            self.processed_blocks += 1  # 块计数器递增
+            self.processed_blocks += 1
         self.data_ready.set()
 
-    def _start_stream(self):
-        """启动音频流"""
-        self._stop_stream()  # 确保先停止现有流
+    def _start_stream(self) -> None:
+        """启动音频输入流"""
+        self._stop_stream()  # 确保关闭现有连接
         try:
             self.stream = sd.InputStream(
                 samplerate=self.sample_rate,
@@ -76,84 +119,68 @@ class BaseAudioProcessor:
             )
             self.stream.start()
         except Exception as e:
-            print(f"流启动失败: {e}")
+            print(f"音频流启动失败: {e}")
 
-    def _stop_stream(self):
-        """停止音频流"""
+    def _stop_stream(self) -> None:
+        """安全停止音频流"""
         if self.stream and self.stream.active:
             self.stream.stop()
             self.stream.close()
         self.stream = None
 
-    def get_current_time(self):
-        """获取当前音频处理时间（秒）"""
+    def get_latest_block(self) -> np.ndarray:
+        """获取最新的音频数据块（线程安全）"""
+        with self.lock:
+            return self.audio_blocks[-1] if self.audio_blocks else np.zeros(self.chunk_size)
+
+    def get_current_time(self) -> float:
+        """获取从开始处理到现在的持续时间"""
         return time.time() - self.start_time
 
-    def get_latest_block(self):
-        """获取最新音频块（线程安全）"""
-        with self.lock:
-            if self.audio_blocks:
-                return self.audio_blocks[-1]
-            return np.zeros(self.chunk_size)
+class FileAudioProcessor(BaseAudioProcessor):
+    """音频文件处理器（支持循环播放）"""
+    def __init__(self, file_path: str):
+        super().__init__(
+            default_sample_rate=BASE_PARAMS['default_sample_rate'],
+            default_chunk_size=BASE_PARAMS['chunk_size']
+        )
+        self.file_path = file_path          # 音频文件路径
+        self.audio_blocks = []              # 预分割的音频块列表
+        self.current_frame = 0              # 当前播放位置
+        self.stream = None                  # 输出流对象
+        self.loop_playback = True           # 循环播放标志
+        self.original_sample_rate = None    # 文件原始采样率
+        self._load_audio_file()             # 加载并预处理文件
 
-    def add_params_observer(self, observer):
-        """添加参数观察者"""
-        if observer not in self._observers:
-            self._observers.append(observer)
-            # 立即通知当前参数
-            self._notify_observers()
-
-    def _notify_observers(self):
-        """通知所有观察者"""
-        params = (self.sample_rate, self.chunk_size)
-        for observer in self._observers:
-            # 确保线程安全（如果通知发生在其他线程）
-            if callable(observer):
-                observer(*params)
-            elif hasattr(observer, 'on_audio_params_changed'):
-                observer.on_audio_params_changed(*params)
-        
-class FileAudioProcessor:
-    def __init__(self, file_path):
-        self.file_path = file_path
-        self.audio_blocks = []
-        self.current_frame = 0
-        self.data_ready = threading.Event()
-        self.lock = threading.Lock()  # 线程安全锁
-        self.stream = None
-        self.loop_playback = True  # 新增循环播放标志
-        # 从配置获取参数
-        self.sample_rate = BASE_PARAMS['default_sample_rate']
-        self.chunk_size = BASE_PARAMS['chunk_size']
-        self._observers = []
-        self._load_file()
-
-    def _load_file(self):
+    def _load_audio_file(self) -> None:
         """加载并预处理音频文件"""
         try:
-            y, original_sr = librosa.load(self.file_path, sr=None, mono=True)
-            # 存储原始采样率
-            self.original_sample_rate = original_sr
-            if self.sample_rate != original_sr:
-                self.sample_rate = original_sr  # 统一使用文件原始采样率
-                self._notify_observers()
-            total_frames = len(y)
+            # 使用librosa加载音频（保持原始采样率）
+            y, self.original_sample_rate = librosa.load(
+                self.file_path, sr=None, mono=True
+            )
             
-            # 按块分割并填充
+            # 如果文件采样率与系统不同，更新参数并通知观察者
+            if self.original_sample_rate != self.sample_rate:
+                self.sample_rate = self.original_sample_rate
+                self._notify_observers()
+
+            # 将音频分割为固定大小的块
+            total_frames = len(y)
             for i in range(0, total_frames, self.chunk_size):
                 chunk = y[i:i+self.chunk_size]
                 if len(chunk) < self.chunk_size:
                     chunk = np.pad(chunk, (0, self.chunk_size - len(chunk)))
                 self.audio_blocks.append(chunk)
                 
-            print(f"加载完成，总时长：{total_frames/self.sample_rate:.2f}秒")
+            print(f"文件加载完成，总时长：{total_frames/self.sample_rate:.2f}秒")
         except Exception as e:
-            print(f"文件加载失败: {str(e)}")
-            raise
+            raise RuntimeError(f"文件加载失败: {e}")
 
-    def start_stream(self):
-        """启动文件播放流"""
-        def _audio_callback(outdata, frames, time_info, status):
+    def start_stream(self) -> None:
+        """启动音频文件播放"""
+        def _playback_callback(outdata: np.ndarray, *_) -> None:
+            """音频输出回调（由sounddevice驱动）"""
             try:
                 with self.lock:
                     if self.current_frame < len(self.audio_blocks):
@@ -161,63 +188,47 @@ class FileAudioProcessor:
                         self.current_frame += 1
                         self.data_ready.set()
                     else:
-                        if self.loop_playback:  # 循环逻辑
+                        if self.loop_playback:
                             self.current_frame = 0
                             print("\n循环播放")
                         else:
                             raise sd.CallbackStop
             except Exception as e:
-                print(f"播放异常: {str(e)}")
+                print(f"播放异常: {e}")
                 raise sd.CallbackStop
 
+        # 创建并启动输出流
         self.stream = sd.OutputStream(
             samplerate=self.sample_rate,
             channels=1,
             blocksize=self.chunk_size,
-            callback=_audio_callback,
+            callback=_playback_callback,
             dtype='float32'
         )
         self.stream.start()
 
-    def get_latest_block(self):
-        """返回带时间戳的有效数据"""
+    def get_latest_block(self) -> np.ndarray:
+        """获取当前播放的音频块（带防零处理）"""
         with self.lock:
             if self.current_frame == 0:
-                # 返回预静音数据
-                return np.zeros(self.chunk_size) + 1e-6  # 避免零值问题
+                return np.zeros(self.chunk_size) + 1e-6
             return self.audio_blocks[self.current_frame - 1]
 
-    def get_current_time(self):
-        """增加时间偏移防止零值"""
+    def get_current_time(self) -> float:
+        """计算当前播放时间（防止零值）"""
         with self.lock:
             base_time = (self.current_frame * self.chunk_size) / self.sample_rate
-            return max(base_time, 0.001)  # 确保最小正时间
+            return max(base_time, 0.001)
 
-    def add_params_observer(self, observer):
-        """添加参数观察者"""
-        if observer not in self._observers:
-            self._observers.append(observer)
-            # 立即通知当前参数
-            self._notify_observers()
-
-    def _notify_observers(self):
-        """通知所有观察者"""
-        params = (self.sample_rate, self.chunk_size)
-        for observer in self._observers:
-            # 确保线程安全（如果通知发生在其他线程）
-            if callable(observer):
-                observer(*params)
-            elif hasattr(observer, 'on_audio_params_changed'):
-                observer.on_audio_params_changed(*params)
-
-    def cleanup(self):
-        """清理资源"""
+    def cleanup(self) -> None:
+        """释放音频流资源"""
         if self.stream and self.stream.active:
             self.stream.stop()
             self.stream.close()
-        print("文件处理器已清理")
+        print("文件播放器已清理")
 
-    def restart(self):
+    def restart(self) -> None:
         """重置播放进度"""
-        self.current_frame = 0
+        with self.lock:
+            self.current_frame = 0
         print("播放进度已重置")
