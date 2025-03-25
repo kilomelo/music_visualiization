@@ -7,8 +7,11 @@ import threading
 import time
 from config import BASE_PARAMS
 
-class AudioProcessor:
+class BaseAudioProcessor:
     def __init__(self):
+        # 从配置获取参数
+        self.sample_rate = BASE_PARAMS['default_sample_rate']
+        self.chunk_size = BASE_PARAMS['chunk_size']
         self.stream = None
         self.audio_blocks = deque(maxlen=100)
         self.device_available = False
@@ -17,10 +20,7 @@ class AudioProcessor:
         self.start_time = time.time()
         self._init_device_monitor()
         self.lock = threading.Lock()  # 线程安全锁
-
-        # 从配置获取参数
-        self.sample_rate = BASE_PARAMS['sample_rate']
-        self.chunk_size = BASE_PARAMS['chunk_size']
+        self._observers = []
 
     def _init_device_monitor(self):
         """设备状态监控线程"""
@@ -35,8 +35,11 @@ class AudioProcessor:
         while True:
             try:
                 devices = sd.query_devices()
-                has_input = any(d['max_input_channels'] > 0 for d in devices)
-                
+                has_input = False
+                for d in devices:
+                    if d['max_input_channels'] > 0:
+                        has_input = True
+                        self.sample_rate = d['default_samplerate']
                 if has_input != self.device_available:
                     self.device_available = has_input
                     self._handle_device_change()
@@ -48,6 +51,7 @@ class AudioProcessor:
     def _handle_device_change(self):
         """设备状态变化处理"""
         if self.device_available:
+            self._notify_observers()
             self._start_stream()
         else:
             self._stop_stream()
@@ -83,7 +87,7 @@ class AudioProcessor:
 
     def get_current_time(self):
         """获取当前音频处理时间（秒）"""
-        return (self.processed_blocks * self.chunk_size) / self.sample_rate
+        return time.time() - self.start_time
 
     def get_latest_block(self):
         """获取最新音频块（线程安全）"""
@@ -92,7 +96,23 @@ class AudioProcessor:
                 return self.audio_blocks[-1]
             return np.zeros(self.chunk_size)
 
+    def add_params_observer(self, observer):
+        """添加参数观察者"""
+        if observer not in self._observers:
+            self._observers.append(observer)
+            # 立即通知当前参数
+            self._notify_observers()
 
+    def _notify_observers(self):
+        """通知所有观察者"""
+        params = (self.sample_rate, self.chunk_size)
+        for observer in self._observers:
+            # 确保线程安全（如果通知发生在其他线程）
+            if callable(observer):
+                observer(*params)
+            elif hasattr(observer, 'on_audio_params_changed'):
+                observer.on_audio_params_changed(*params)
+        
 class FileAudioProcessor:
     def __init__(self, file_path):
         self.file_path = file_path
@@ -103,18 +123,20 @@ class FileAudioProcessor:
         self.stream = None
         self.loop_playback = True  # 新增循环播放标志
         # 从配置获取参数
-        self.sample_rate = BASE_PARAMS['sample_rate']
+        self.sample_rate = BASE_PARAMS['default_sample_rate']
         self.chunk_size = BASE_PARAMS['chunk_size']
+        self._observers = []
         self._load_file()
 
     def _load_file(self):
         """加载并预处理音频文件"""
         try:
-            y, _ = librosa.load(
-                self.file_path, 
-                sr=self.sample_rate, 
-                mono=True
-            )
+            y, original_sr = librosa.load(self.file_path, sr=None, mono=True)
+            # 存储原始采样率
+            self.original_sample_rate = original_sr
+            if self.sample_rate != original_sr:
+                self.sample_rate = original_sr  # 统一使用文件原始采样率
+                self._notify_observers()
             total_frames = len(y)
             
             # 按块分割并填充
@@ -170,6 +192,23 @@ class FileAudioProcessor:
         with self.lock:
             base_time = (self.current_frame * self.chunk_size) / self.sample_rate
             return max(base_time, 0.001)  # 确保最小正时间
+
+    def add_params_observer(self, observer):
+        """添加参数观察者"""
+        if observer not in self._observers:
+            self._observers.append(observer)
+            # 立即通知当前参数
+            self._notify_observers()
+
+    def _notify_observers(self):
+        """通知所有观察者"""
+        params = (self.sample_rate, self.chunk_size)
+        for observer in self._observers:
+            # 确保线程安全（如果通知发生在其他线程）
+            if callable(observer):
+                observer(*params)
+            elif hasattr(observer, 'on_audio_params_changed'):
+                observer.on_audio_params_changed(*params)
 
     def cleanup(self):
         """清理资源"""

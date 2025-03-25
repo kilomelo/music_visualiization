@@ -4,20 +4,31 @@ import librosa
 from scipy.interpolate import interp1d
 from config import SPECTRUM_CURVE_LAYER_PARAMS, BASE_PARAMS, COLORS
 from visualizer.base_layer import BaseLayer
+from observer import AudioParamsObserver
 
-class SpectrumCurveLayer(BaseLayer):
+class SpectrumCurveLayer(BaseLayer, AudioParamsObserver):
     def __init__(self):
-        self.x_subband, self.x_new = self._precompute_freq_axis()
+        self.sample_rate = None
+        # self.x_subband, self.x_new = self._precompute_freq_axis()
+        self.x_subband = None
+        self.x_new = None
         self.line = None
         self.current_volume = -np.inf
-    
-    def _precompute_freq_axis(self):
+
+    def on_audio_params_changed(self, sample_rate, chunk_size):
+        """响应音频参数变化"""
+        print(f'[Layer] SpectrumCurveLayer: sample_rate changed to {sample_rate}')
+        # 只有当参数实际变化时才更新
+        if sample_rate != self.sample_rate:
+            self.sample_rate = sample_rate
+            self._compute_freq_axis()
+
+    def _compute_freq_axis(self):
         """预计算频率轴（同原逻辑）"""
-        freqs = librosa.fft_frequencies(sr=BASE_PARAMS['sample_rate'], n_fft=BASE_PARAMS['n_fft'])
+        freqs = librosa.fft_frequencies(sr=self.sample_rate, n_fft=BASE_PARAMS['n_fft'])
         self.original_freq_mask = (freqs >= BASE_PARAMS['freq_range'][0]) & (freqs <= BASE_PARAMS['freq_range'][1])
-        x_subband = freqs[self.original_freq_mask]
-        x_new = np.logspace(np.log10(BASE_PARAMS['freq_range'][0]), np.log10(BASE_PARAMS['freq_range'][1]), 2000)
-        return x_subband, x_new
+        self.x_subband = freqs[self.original_freq_mask]
+        self.x_new = np.logspace(np.log10(BASE_PARAMS['freq_range'][0]), np.log10(BASE_PARAMS['freq_range'][1]), 2000)
 
     def initialize(self, fig, position):
         """初始化频谱线"""
@@ -25,7 +36,6 @@ class SpectrumCurveLayer(BaseLayer):
         self.ax.set_xscale('log')
         self.ax.set_yscale('linear')
         self.ax.set_xlim(*BASE_PARAMS['freq_range'])
-        # self.ax.set_xlim(self.x_subband[0], self.x_subband[-1])
         self.ax.set_ylim(*SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'])
         self.ax.grid(True, linestyle='--', alpha=0.6)
         self.line, = self.ax.plot([], [],
@@ -74,6 +84,7 @@ class SpectrumCurveLayer(BaseLayer):
 
 
     def process(self, chunk, data_protocol):
+        if None == self.sample_rate: return
         # 计算频谱
         interp_data, db_subband = self._compute_spectrum(chunk)
         rms = np.sqrt(np.mean(chunk**2))  # 计算RMS
@@ -88,6 +99,7 @@ class SpectrumCurveLayer(BaseLayer):
     
     def draw(self, data_protocol):
         if not SPECTRUM_CURVE_LAYER_PARAMS['visible']: return []
+        if None == self.sample_rate: return
         # 更新频谱线
         interp_data = data_protocol.spectrum[0]
         self.line.set_data(self.x_new, interp_data['smooth'] if SPECTRUM_CURVE_LAYER_PARAMS['smoothed_curve'] else interp_data['raw'])

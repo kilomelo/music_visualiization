@@ -9,7 +9,7 @@ from scipy.signal import find_peaks
 import matplotlib.pyplot as plt
 from matplotlib import patheffects
 from matplotlib.animation import FuncAnimation
-from audio_processor import AudioProcessor, FileAudioProcessor
+from audio_processor import RealtimeAudioProcessor, FileAudioProcessor
 from peak_detector import PeakDetector
 from pitch_utils import PitchConverter
 from config import COLORS, BASE_PARAMS
@@ -86,7 +86,7 @@ class BaseVisualizer:
         """核心音频数据获取方法"""
         try:
             # 实时音频输入模式
-            if isinstance(self.audio_processor, AudioProcessor):
+            if isinstance(self.audio_processor, RealtimeAudioProcessor):
                 if not self.audio_processor.device_available:
                     return np.zeros()
                 chunk = self.audio_processor.get_latest_block()
@@ -116,12 +116,20 @@ class BaseVisualizer:
 
     def _init_base_plot(self):
         """创建基础画布并返回共享位置信息"""
-        fig = plt.figure(figsize=BASE_PARAMS['plot_size'])
-        # 创建占位坐标轴用于获取默认布局位置
-        ax = fig.add_subplot(111)
-        base_position = ax.get_position()
-        ax.remove()  # 移除占位坐标轴
-        return fig, base_position
+        fig = plt.figure(
+            figsize=BASE_PARAMS['plot_size'],
+            facecolor='white',
+        )
+        # 设置全屏参数
+        fig.subplots_adjust(
+            left=0,    # 左边界
+            right=1,   # 右边界
+            bottom=0,  # 下边界
+            top=1,     # 上边界
+            wspace=0,  # 水平间距
+            hspace=0   # 垂直间距
+        )
+        return fig, [0, 0, 1, 1]  # 返回全尺寸坐标轴位置
     
     def update(self, frame):
         """低频渲染更新（消费者）"""

@@ -5,11 +5,11 @@ BASE_PARAMS = {
     # 设备状态检测间隔（单位：秒），控制检查音频设备插拔的频率
     'device_check_interval': 2,
     # 音频采样率（单位：Hz），标准CD音质采样率
-    'sample_rate': 44100,
+    'default_sample_rate': 44100,
     # 音频块大小（单位：采样点数），影响实时处理的延迟和计算效率
-    'chunk_size': 1024,
+    'chunk_size': 2048,
     # FFT窗口长度（单位：采样点数），决定频率分辨率（越大分辨率越高）
-    'n_fft': 1024,
+    'n_fft': 2048,
     # 分贝转换参考值，用于librosa.amplitude_to_db()计算相对dB值
     'ref_value': 1.0,
     # 频谱处理范围(Hz)
@@ -19,7 +19,7 @@ BASE_PARAMS = {
     # 图表尺寸
     'plot_size': (12, 6),
     # 图表绘制间隔
-    'render_interval': 1 / 5,
+    'render_interval': 1 / 30,
     # 计算间隔
     'compute_interval': 1 / 100,
 }
