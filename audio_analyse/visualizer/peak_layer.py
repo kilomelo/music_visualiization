@@ -111,13 +111,13 @@ class PeakLayer(BaseLayer):
             ha='left',
             va='bottom',
             bbox=dict(
-                facecolor='white',
-                alpha=0.7,
+                facecolor=COLORS['peaks_hint_text_box'],
+                alpha=PEAK_LAYER_PARAMS['text_box_alpha'],
                 edgecolor='none',
                 pad=1
             ),
             path_effects=[
-                patheffects.withStroke(linewidth=1.5, foreground="white")],
+                patheffects.withStroke(linewidth=1.5, foreground="black")],
             zorder = PEAK_LAYER_PARAMS['zorder'],
         )
         self.artifacts['texts'].append(text)
@@ -145,7 +145,7 @@ class PeakLayer(BaseLayer):
             xmax=x_end,
             colors=color,
             linewidth=PEAK_LAYER_PARAMS['deviation_linewidth'],
-            alpha=1.0,
+            alpha=PEAK_LAYER_PARAMS['deviation_alpha'],
             zorder = PEAK_LAYER_PARAMS['zorder']
         )
         self.artifacts['lines'].append(hline)

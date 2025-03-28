@@ -116,9 +116,10 @@ class BaseVisualizer:
 
     def _init_base_plot(self):
         """创建基础画布并返回共享位置信息"""
+        plt.style.use('dark_background')
         fig = plt.figure(
             figsize=BASE_PARAMS['plot_size'],
-            facecolor='white',
+            facecolor='black',
         )
         # 设置全屏参数
         fig.subplots_adjust(
