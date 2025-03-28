@@ -38,7 +38,7 @@ SPECTRUM_CURVE_LAYER_PARAMS = {
     'visible': True,                # 是否显示该层
     'zorder': 0,                    # 图层顺序，值越大越上层
     'smoothed_curve': False,        # 是否使用平滑曲线
-    'amplitude_range': (-60, 60),   # 幅度显示范围(dB)
+    'amplitude_range': (-30, 60),   # 幅度显示范围(dB)
     'line_width': 1.0,              # 线宽
     'alpha': 0.8,                   # 透明度
 }
@@ -54,8 +54,8 @@ PEAK_LAYER_PARAMS = {
     'min_db': -30,              # 显示标注的最小分贝值，高于此值才会显示文字标注
     'min_freq': 100.0,          # 检测的最低频率（Hz）
     'max_freq': 4000.0,         # 检测的最高频率（Hz） 
-    'volume_threshold': -45.0,  # 音量阈值（单位：dB），低于此值不显示峰值
-    'dynamic_threshold': 0.65,  # 动态阈值参数 (0.7即70%)
+    'volume_threshold': -35.0,  # 音量阈值（单位：dB），低于此值不显示峰值
+    'dynamic_threshold': 0.72,  # 动态阈值参数 (0.7即70%)
     'db_offset': 60,            # 分贝值偏移量，用于峰值筛选
     'num': 5,                   # 显示的峰值数量
     'text_fontsize': 12,        # 文字大小
@@ -70,9 +70,12 @@ MELODY_LAYER_PARAMS = {
     'visible': True,
     'zorder': 1,                # 图层顺序，值越大越上层
     'time_window': 10,
-    'volume_range': (-60, 0),
+    'volume_range': (-35, 0),
+    'freq_range': (200, 3000),
     'point_size': 15,           # 调大点确保可见
     'alpha': 0.3,
     'main_peak_threshold': 0.5,
     'peak_db_offset': 50,
+    'multiplication_tolerance': 0.05,
+    'misjudgment_max_duration': 0.2,
 }

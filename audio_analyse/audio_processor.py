@@ -74,12 +74,10 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
                     for d in devices:
                         if d['max_input_channels'] > 0:
                             has_input = True
-                            self.sample_rate = d['default_samplerate']
+                            # self.sample_rate = d['default_samplerate']
                     if has_input != self.device_available:
                         self.device_available = has_input
                         self._handle_device_change()
-
-                        
                 except Exception as e:
                     print(f"设备监控异常: {e}")
                 time.sleep(BASE_PARAMS['device_check_interval'])
@@ -92,9 +90,12 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
     def _handle_device_change(self) -> None:
         """处理设备连接/断开事件"""
         if self.device_available:
-            print("检测到输入设备，启动音频流...")
+            input_device = sd.query_devices(sd.default.device[0])
+            channels = input_device['max_input_channels']
+            self.sample_rate = input_device['default_samplerate']
+            print(f"检测到输入设备（{channels}声道），启动音频流...")
             self._notify_observers()
-            self._start_stream()
+            self._start_stream(channels)
         else:
             print("输入设备已断开")
             self._stop_stream()
@@ -102,17 +103,23 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
     def _audio_callback(self, indata: np.ndarray, *_) -> None:
         """音频输入回调（由sounddevice驱动）"""
         with self.lock:
-            self.audio_blocks.append(indata[:, 0].copy())
+            if indata.ndim == 2 and indata.shape[1] >= 2:
+                # 双声道：取平均值合并
+                processed_data = indata.mean(axis=1)
+            else:
+                # 单声道：直接取数据
+                processed_data = indata[:, 0] if indata.ndim == 2 else indata.flatten()
+            self.audio_blocks.append(processed_data.copy())
             self.processed_blocks += 1
         self.data_ready.set()
 
-    def _start_stream(self) -> None:
+    def _start_stream(self, channels: int) -> None:
         """启动音频输入流"""
         self._stop_stream()  # 确保关闭现有连接
         try:
             self.stream = sd.InputStream(
                 samplerate=self.sample_rate,
-                channels=1,
+                channels=channels,
                 blocksize=self.chunk_size,
                 callback=self._audio_callback,
                 dtype='float32'
