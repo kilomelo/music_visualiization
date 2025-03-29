@@ -49,10 +49,11 @@ PEAK_LAYER_PARAMS = {
     'visible': True,            # 是否显示该层
     'zorder': 2,                # 图层顺序，值越大越上层
     'use_smooth_data': True,    # 使用平滑数据检测峰值
-    'prominence': 5.0,          # 峰值最小突出度（单位：dB），用于排除微小波动
-    'height': -50.0,            # 峰值最小高度（单位：dB），绝对幅度阈值
+    'untishake_time_threshold': 0.1, # 峰值去抖动时间阈值（秒）
+    'prominence': 20.0,          # 峰值最小突出度（单位：dB），用于排除微小波动
+    'height': -40.0,            # 峰值最小高度（单位：dB），绝对幅度阈值
     'distance': 80.0,           # 峰值间最小间距（单位：插值后数组的索引数），防止邻近假峰
-    'min_db': -40,              # 显示标注的最小分贝值，高于此值才会显示文字标注
+    'min_db': -30,              # 显示标注的最小分贝值，高于此值才会显示文字标注
     'min_freq': 100.0,          # 检测的最低频率（Hz）
     'max_freq': 4000.0,         # 检测的最高频率（Hz） 
     'volume_threshold': -35.0,  # 音量阈值（单位：dB），低于此值不显示峰值

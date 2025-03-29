@@ -1,5 +1,6 @@
 # visualizer/peak_layer.py
 import numpy as np
+from collections import defaultdict
 from matplotlib import patheffects
 from peak_detector import PeakDetector
 from pitch_utils import PitchConverter
@@ -13,6 +14,7 @@ class PeakLayer(BaseLayer):
         self.pitch_converter = PitchConverter(reference=BASE_PARAMS['reference_pitch'])
         self.artifacts = {'lines': [], 'texts': []}
         self.ax = None
+        self.cache = []  # 新增缓存，存储格式: [{'freq': float, 'note_name': str, 'timestamp': float}]
 
     def initialize(self, fig, position):
         """初始化图层"""
@@ -33,8 +35,13 @@ class PeakLayer(BaseLayer):
         """
         if (data_protocol.x_subband is None) or \
             (data_protocol.x_new is None) or \
-            (data_protocol.spectrum is None):
+            (data_protocol.spectrum is None) or \
+            (data_protocol.volume is None):
             return []
+        current_time = data_protocol.current_time
+        # 清理过期缓存（保留最近N秒的数据）
+        cache_threshold = current_time - PEAK_LAYER_PARAMS['untishake_time_threshold']
+        self.cache = [entry for entry in self.cache if entry['timestamp'] >= cache_threshold]
         
         # 音量阈值检查
         if data_protocol.volume < PEAK_LAYER_PARAMS['volume_threshold']:
@@ -53,7 +60,14 @@ class PeakLayer(BaseLayer):
             data_protocol.update(
                 peaks=peaks
             )
-            
+
+            for freq, _ in peaks:
+                note_name, _ = self.pitch_converter.get_nearest_pitch_info(freq)
+                self.cache.append({
+                    'freq': freq,
+                    'note_name': note_name,
+                    'timestamp': current_time
+                })
         except Exception as e:
             print(f"峰值计算失败: {str(e)}")
 
@@ -62,9 +76,20 @@ class PeakLayer(BaseLayer):
         # 绘制标注
         if not PEAK_LAYER_PARAMS['visible']: return []
         self._clear_artifacts()
+        # 按音名分组并计算平均频率
+        note_groups = defaultdict(list)
+        for entry in self.cache:
+            if entry['note_name']:  # 过滤无效音名
+                note_groups[entry['note_name']].append(entry['freq'])
         for i, (freq, _) in enumerate(data_protocol.peaks):
             # 获取音高信息
-            note_name, cents = self.pitch_converter.get_nearest_pitch_info(freq)
+            note_name, _ = self.pitch_converter.get_nearest_pitch_info(freq)
+            if not note_name or note_name not in note_groups.keys():
+                print(f'no cache note_name: {note_name}, keys: {note_groups.keys()}')
+                continue
+            average_freq = np.mean(note_groups[note_name])
+            # print(f'freq delta between cache and peaks: {freq - average_freq:.1f}, cache cnt: {len(note_groups[note_name])}')
+            _, cents = self.pitch_converter.get_nearest_pitch_info(average_freq)
             # 绘制频率竖线
             self._draw_vertical_line(freq)
             # 绘制文本标注
@@ -72,6 +97,7 @@ class PeakLayer(BaseLayer):
             # 绘制音分横线
             if note_name and abs(cents) >= 1:
                 self._draw_cents_line(freq, cents)
+
         return self.artifacts['lines'] + self.artifacts['texts']
             
     def _clear_artifacts(self):

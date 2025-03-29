@@ -1,5 +1,6 @@
 # pitch_utils.py
 import numpy as np
+import re
 
 class PitchConverter:
     def __init__(self, reference=442.0):
@@ -52,3 +53,26 @@ class PitchConverter:
         except Exception as e:
             print(f"音高计算错误: {str(e)}")
             return ("", 0)
+        
+    def note_to_freq(self, note_str):
+        """
+        将音名（如'A4', 'C#3'）转换为对应的频率
+        :param note_str: 音名字符串，例如 'C#4'
+        :return: 对应频率（Hz）
+        :raises ValueError: 如果格式无效或音名不存在
+        """
+        match = re.match(r"^([A-Ga-g](?:#|b)?)(-?\d+)$", note_str, re.IGNORECASE)
+        if not match:
+            raise ValueError(f"Invalid note format: '{note_str}'")
+
+        note_part = match.group(1).upper()
+        octave = int(match.group(2))
+
+        try:
+            note_index = self.note_names.index(note_part)
+        except ValueError:
+            raise ValueError(f"Note '{note_part}' not recognized. Valid notes are: {self.note_names}")
+
+        midi_num = (octave + 1) * 12 + note_index
+        freq = self.reference * (2 ** ((midi_num - 69) / 12))
+        return freq
