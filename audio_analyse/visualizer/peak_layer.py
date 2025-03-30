@@ -88,15 +88,15 @@ class PeakLayer(BaseLayer):
                 print(f'no cache note_name: {note_name}, keys: {note_groups.keys()}')
                 continue
             average_freq = np.mean(note_groups[note_name])
-            # print(f'freq delta between cache and peaks: {freq - average_freq:.1f}, cache cnt: {len(note_groups[note_name])}')
+            # if i == 0: print(f'freq delta between cache and peaks: {freq - average_freq:.1f}, cache cnt: {len(note_groups[note_name])},\n\t freq: {freq:.1f}, average_freq: {average_freq:.1f}, note_name: {note_name}')
             _, cents = self.pitch_converter.get_nearest_pitch_info(average_freq)
             # 绘制频率竖线
-            self._draw_vertical_line(freq)
+            self._draw_vertical_line(average_freq)
             # 绘制文本标注
-            self._draw_text_label(freq, note_name, cents, i)
+            self._draw_text_label(average_freq, note_name, cents, i)
             # 绘制音分横线
             if note_name and abs(cents) >= 1:
-                self._draw_cents_line(freq, cents)
+                self._draw_cents_line(average_freq, cents)
 
         return self.artifacts['lines'] + self.artifacts['texts']
             

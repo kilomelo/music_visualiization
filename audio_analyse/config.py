@@ -38,7 +38,7 @@ COLORS = {
 SPECTRUM_CURVE_LAYER_PARAMS = {
     'visible': True,                # 是否显示该层
     'zorder': 0,                    # 图层顺序，值越大越上层
-    'smoothed_curve': False,        # 是否使用平滑曲线
+    'smoothed_curve': False,        # 是否显示为平滑曲线
     'amplitude_range': (-60, 60),   # 幅度显示范围(dB)
     'line_width': 0.5,              # 线宽
     'alpha': 0.6,                   # 透明度
@@ -48,7 +48,6 @@ SPECTRUM_CURVE_LAYER_PARAMS = {
 PEAK_LAYER_PARAMS = {
     'visible': True,            # 是否显示该层
     'zorder': 2,                # 图层顺序，值越大越上层
-    'use_smooth_data': True,    # 使用平滑数据检测峰值
     'untishake_time_threshold': 0.1, # 峰值去抖动时间阈值（秒）
     'prominence': 20.0,          # 峰值最小突出度（单位：dB），用于排除微小波动
     'height': -40.0,            # 峰值最小高度（单位：dB），绝对幅度阈值

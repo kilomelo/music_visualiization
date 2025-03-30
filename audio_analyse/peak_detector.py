@@ -38,7 +38,7 @@ class PeakDetector:
         :return: 排序后的峰值列表 [(freq, dB), ...]
         """
         # 选择数据源
-        data_source = interp_data['smooth'] if PEAK_LAYER_PARAMS['use_smooth_data'] else interp_data['raw']
+        data_source = interp_data['raw']
         
         # 频段筛选
         freq_mask = (self.x_new >= PEAK_LAYER_PARAMS['min_freq']) & \
