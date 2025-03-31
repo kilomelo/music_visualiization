@@ -10,14 +10,20 @@ from config import BASE_PARAMS
 
 class BaseAudioProcessor(ABC):
     """音频处理器抽象基类，定义公共接口和基础功能"""
-    def __init__(self, default_sample_rate: int, default_chunk_size: int):
+    def __init__(self, default_sample_rate: int, default_chunk_size: int, default_n_fft: int):
         """
         初始化基础音频参数和组件
         :param default_sample_rate: 默认采样率（Hz）
         :param default_chunk_size: 音频块大小（采样点数）
         """
-        self.sample_rate = default_sample_rate
-        self.chunk_size = default_chunk_size
+        if default_sample_rate <= 0 or default_chunk_size <= 0 or default_n_fft <= 0:
+            raise ValueError("Sample rate, chunk size and n_fft must be positive integers")
+        self.base_sample_rate = default_sample_rate
+        self.sample_rate = self.base_sample_rate
+        self.base_chunk_size = default_chunk_size
+        self.chunk_size = self.base_chunk_size
+        self.base_n_fft = default_n_fft
+        self.n_fft = self.base_n_fft
         self.data_ready = threading.Event()  # 数据就绪事件
         self.lock = threading.Lock()         # 线程安全锁
         self._observers = []                 # 参数观察者列表
@@ -29,16 +35,28 @@ class BaseAudioProcessor(ABC):
         """
         if observer not in self._observers:
             self._observers.append(observer)
-            self._notify_observers()
+            params = (self.sample_rate, self.chunk_size, self.n_fft)
+            if callable(observer):
+                observer(*params)
+            elif hasattr(observer, 'on_audio_params_changed'):
+                observer.on_audio_params_changed(*params)
 
     def _notify_observers(self) -> None:
         """通知所有观察者参数已更新"""
-        params = (self.sample_rate, self.chunk_size)
+        params = (self.sample_rate, self.chunk_size, self.n_fft)
         for observer in self._observers:
             if callable(observer):
                 observer(*params)
             elif hasattr(observer, 'on_audio_params_changed'):
                 observer.on_audio_params_changed(*params)
+
+    def set_sample_rate(self, sample_rate: int) -> None:
+        """设置采样率"""
+        self.sample_rate = sample_rate
+        multiplier = max(round(self.sample_rate / self.base_sample_rate), 1)
+        self.chunk_size = self.base_chunk_size * multiplier
+        self.n_fft = self.base_n_fft * multiplier
+        self._notify_observers()
 
     @abstractmethod
     def get_latest_block(self) -> np.ndarray:
@@ -55,7 +73,8 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
     def __init__(self):
         super().__init__(
             default_sample_rate=BASE_PARAMS['default_sample_rate'],
-            default_chunk_size=BASE_PARAMS['chunk_size']
+            default_chunk_size=BASE_PARAMS['chunk_size'],
+            default_n_fft=BASE_PARAMS['n_fft']
         )
         self.audio_blocks = deque(maxlen=100)  # 环形缓冲区存储最近100个块
         self.device_available = False        # 输入设备状态
@@ -74,7 +93,6 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
                     for d in devices:
                         if d['max_input_channels'] > 0:
                             has_input = True
-                            # self.sample_rate = d['default_samplerate']
                     if has_input != self.device_available:
                         self.device_available = has_input
                         self._handle_device_change()
@@ -92,9 +110,8 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
         if self.device_available:
             input_device = sd.query_devices(sd.default.device[0])
             channels = input_device['max_input_channels']
-            self.sample_rate = input_device['default_samplerate']
+            self.set_sample_rate(input_device['default_samplerate'])
             print(f"检测到输入设备（{channels}声道），启动音频流...")
-            self._notify_observers()
             self._start_stream(channels)
         else:
             print("输入设备已断开")
@@ -149,28 +166,27 @@ class FileAudioProcessor(BaseAudioProcessor):
     def __init__(self, file_path: str):
         super().__init__(
             default_sample_rate=BASE_PARAMS['default_sample_rate'],
-            default_chunk_size=BASE_PARAMS['chunk_size']
+            default_chunk_size=BASE_PARAMS['chunk_size'],
+            default_n_fft=BASE_PARAMS['n_fft']
         )
         self.file_path = file_path          # 音频文件路径
         self.audio_blocks = []              # 预分割的音频块列表
         self.current_frame = 0              # 当前播放位置
         self.stream = None                  # 输出流对象
         self.loop_playback = True           # 循环播放标志
-        self.original_sample_rate = None    # 文件原始采样率
         self._load_audio_file()             # 加载并预处理文件
 
     def _load_audio_file(self) -> None:
         """加载并预处理音频文件"""
         try:
             # 使用librosa加载音频（保持原始采样率）
-            y, self.original_sample_rate = librosa.load(
+            y, original_sample_rate = librosa.load(
                 self.file_path, sr=None, mono=True
             )
             
             # 如果文件采样率与系统不同，更新参数并通知观察者
-            if self.original_sample_rate != self.sample_rate:
-                self.sample_rate = self.original_sample_rate
-                self._notify_observers()
+            if original_sample_rate != self.sample_rate:
+                self.set_sample_rate(original_sample_rate)
 
             # 将音频分割为固定大小的块
             total_frames = len(y)

@@ -7,9 +7,9 @@ BASE_PARAMS = {
     # 音频采样率（单位：Hz），标准CD音质采样率
     'default_sample_rate': 44100,
     # 音频块大小（单位：采样点数），影响实时处理的延迟和计算效率
-    'chunk_size': 4096,
+    'chunk_size': 2048,
     # FFT窗口长度（单位：采样点数），决定频率分辨率（越大分辨率越高）
-    'n_fft': 4096,
+    'n_fft': 2048,
     # 分贝转换参考值，用于librosa.amplitude_to_db()计算相对dB值
     'ref_value': 1.0,
     # 频谱处理范围(Hz)

@@ -15,17 +15,18 @@ class SpectrumCurveLayer(BaseLayer, AudioParamsObserver):
         self.line = None
         self.current_volume = -np.inf
 
-    def on_audio_params_changed(self, sample_rate, chunk_size):
+    def on_audio_params_changed(self, sample_rate, chunk_size, n_fft):
         """响应音频参数变化"""
         print(f'[Layer] SpectrumCurveLayer: sample_rate changed to {sample_rate}')
         # 只有当参数实际变化时才更新
         if sample_rate != self.sample_rate:
             self.sample_rate = sample_rate
+            self.n_fft = n_fft
             self._compute_freq_axis()
 
     def _compute_freq_axis(self):
         """预计算频率轴（同原逻辑）"""
-        freqs = librosa.fft_frequencies(sr=self.sample_rate, n_fft=BASE_PARAMS['n_fft'])
+        freqs = librosa.fft_frequencies(sr=self.sample_rate, n_fft=self.n_fft)
         self.original_freq_mask = (freqs >= BASE_PARAMS['freq_range'][0]) & (freqs <= BASE_PARAMS['freq_range'][1])
         self.x_subband = freqs[self.original_freq_mask]
         self.x_new = np.logspace(np.log10(BASE_PARAMS['freq_range'][0]), np.log10(BASE_PARAMS['freq_range'][1]), 2000)
@@ -48,13 +49,13 @@ class SpectrumCurveLayer(BaseLayer, AudioParamsObserver):
     def _compute_spectrum(self, chunk):
         """核心频谱计算逻辑"""
         # 数据填充
-        if len(chunk) < BASE_PARAMS['n_fft']:
-            chunk = np.pad(chunk, (0, BASE_PARAMS['n_fft'] - len(chunk)))
+        if len(chunk) < self.n_fft:
+            chunk = np.pad(chunk, (0, self.n_fft - len(chunk)))
         # --- 新增：计算音频块整体音量 ---
         rms = np.sqrt(np.mean(chunk**2))  # 计算RMS
         self.current_volume = librosa.amplitude_to_db([rms], ref=BASE_PARAMS['ref_value'])[0]  # 转换为dB
         # STFT计算
-        D = librosa.stft(chunk, n_fft=BASE_PARAMS['n_fft'], center=False)
+        D = librosa.stft(chunk, n_fft=self.n_fft, center=False)
         magnitude = np.abs(D)
         db_spectrum = librosa.amplitude_to_db(magnitude, ref=BASE_PARAMS['ref_value']).max(axis=1)
         
