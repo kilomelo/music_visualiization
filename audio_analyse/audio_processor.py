@@ -68,6 +68,11 @@ class BaseAudioProcessor(ABC):
         """获取当前处理时间（需子类实现）"""
         pass
 
+    @abstractmethod
+    def cleanup(self) -> None:
+        """清理资源（需子类实现）"""
+        pass
+
 class RealtimeAudioProcessor(BaseAudioProcessor):
     """实时音频输入处理器"""
     def __init__(self):
@@ -160,6 +165,9 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
     def get_current_time(self) -> float:
         """获取从开始处理到现在的持续时间"""
         return time.time() - self.start_time
+    def cleanup(self) -> None:
+        """清理资源"""
+        self._stop_stream()
 
 class FileAudioProcessor(BaseAudioProcessor):
     """音频文件处理器（支持循环播放）"""

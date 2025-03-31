@@ -4,12 +4,10 @@ import librosa
 from scipy.interpolate import interp1d
 from config import SPECTRUM_CURVE_LAYER_PARAMS, BASE_PARAMS, COLORS
 from visualizer.base_layer import BaseLayer
-from observer import AudioParamsObserver
 
-class SpectrumCurveLayer(BaseLayer, AudioParamsObserver):
+class SpectrumCurveLayer(BaseLayer):
     def __init__(self):
         self.sample_rate = None
-        # self.x_subband, self.x_new = self._precompute_freq_axis()
         self.x_subband = None
         self.x_new = None
         self.line = None
@@ -33,12 +31,11 @@ class SpectrumCurveLayer(BaseLayer, AudioParamsObserver):
 
     def initialize(self, fig, position):
         """初始化频谱线"""
-        self.ax = fig.add_axes(position)
+        self.ax = fig.add_axes(position,frameon=False)
         self.ax.set_xscale('log')
         self.ax.set_yscale('linear')
         self.ax.set_xlim(*BASE_PARAMS['freq_range'])
         self.ax.set_ylim(*SPECTRUM_CURVE_LAYER_PARAMS['amplitude_range'])
-        self.ax.grid(True, linestyle='--', alpha=0.6)
         self.line, = self.ax.plot([], [],
             color=COLORS['spectrum_curve'],
             lw=SPECTRUM_CURVE_LAYER_PARAMS['line_width'],

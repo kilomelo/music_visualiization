@@ -4,7 +4,7 @@ from collections import defaultdict
 from matplotlib import patheffects
 from peak_detector import PeakDetector
 from pitch_utils import PitchConverter
-from config import BASE_PARAMS, PEAK_LAYER_PARAMS, SPECTRUM_CURVE_LAYER_PARAMS, COLORS
+from config import BASE_PARAMS, PEAK_LAYER_PARAMS, COLORS
 from visualizer.base_layer import BaseLayer
 
 class PeakLayer(BaseLayer):
@@ -19,13 +19,12 @@ class PeakLayer(BaseLayer):
     def initialize(self, fig, position):
         """初始化图层"""
         self.fig = fig
-        self.ax = fig.add_axes(position)
+        self.ax = fig.add_axes(position, frameon=False)
         self.ax.set_xscale('log')
         self.ax.set_yscale('linear')
         self.ax.set_xlim(*BASE_PARAMS['freq_range'])
         self.ymax = 100
         self.ax.set_ylim((0,self.ymax))
-        self.ax.yaxis.set_visible(False)
         self.line, = self.ax.plot([], [], color=COLORS['spectrum_curve'], lw=1.2, alpha=0.8)
         
     def process(self, chunk, data_protocol):
@@ -42,6 +41,7 @@ class PeakLayer(BaseLayer):
         # 清理过期缓存（保留最近N秒的数据）
         cache_threshold = current_time - PEAK_LAYER_PARAMS['untishake_time_threshold']
         self.cache = [entry for entry in self.cache if entry['timestamp'] >= cache_threshold]
+        len2 = len(self.cache)
         
         # 音量阈值检查
         if data_protocol.volume < PEAK_LAYER_PARAMS['volume_threshold']:
@@ -85,9 +85,9 @@ class PeakLayer(BaseLayer):
             # 获取音高信息
             note_name, _ = self.pitch_converter.get_nearest_pitch_info(freq)
             if not note_name or note_name not in note_groups.keys():
-                print(f'no cache note_name: {note_name}, keys: {note_groups.keys()}')
-                continue
-            average_freq = np.mean(note_groups[note_name])
+                average_freq = freq
+            else:
+                average_freq = np.mean(note_groups[note_name])
             # if i == 0: print(f'freq delta between cache and peaks: {freq - average_freq:.1f}, cache cnt: {len(note_groups[note_name])},\n\t freq: {freq:.1f}, average_freq: {average_freq:.1f}, note_name: {note_name}')
             _, cents = self.pitch_converter.get_nearest_pitch_info(average_freq)
             # 绘制频率竖线

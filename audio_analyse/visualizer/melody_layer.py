@@ -1,7 +1,6 @@
 # visualizer/melody_layer.py
 import numpy as np
-from matplotlib import cm
-from config import COLORS, BASE_PARAMS, MELODY_LAYER_PARAMS
+from config import COLORS, MELODY_LAYER_PARAMS
 from visualizer.base_layer import BaseLayer
 
 class MelodyLayer(BaseLayer):
@@ -16,22 +15,11 @@ class MelodyLayer(BaseLayer):
         self.possible_misjudgment_peak_freq = None
 
     def initialize(self, fig, position):
-        self.ax = fig.add_axes(position, 
-            frameon=False,  # 透明背景
-            sharex=None, 
-            sharey=None)
+        self.ax = fig.add_axes(position, frameon=False)
         self.ax.set_xscale('linear')
         self.ax.set_yscale('log')
         self.ax.set_xlim(-MELODY_LAYER_PARAMS['time_window'], 0)
         self.ax.set_ylim(*MELODY_LAYER_PARAMS['freq_range'])
-        # 配置坐标轴样式
-        self.ax.xaxis.set_label_position('top')
-        self.ax.tick_params(axis='x', which='both', 
-            bottom=False, top=True,
-            labelbottom=False, labeltop=True)
-        
-        # 隐藏重复标签
-        self.ax.yaxis.set_visible(False)
         self.scatter = self.ax.scatter(
             [], [], 
             c=[], 

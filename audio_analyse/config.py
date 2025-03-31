@@ -1,6 +1,4 @@
 # config.py - 存放所有配置参数和常量
-import numpy as np
-
 BASE_PARAMS = {
     # 设备状态检测间隔（单位：秒），控制检查音频设备插拔的频率
     'device_check_interval': 2,
@@ -16,8 +14,8 @@ BASE_PARAMS = {
     'freq_range': (200, 4000),
     # 标准音高 (Hz)，可设为440.0或442.0等常用值
     'reference_pitch': 442.0,
-    # 图表尺寸
-    'plot_size': (16, 9),
+    # 窗口尺寸
+    'window_size': (2000, 600),
     # 图表绘制间隔
     'render_interval': 1 / 30,
     # 计算间隔
