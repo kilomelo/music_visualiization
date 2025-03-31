@@ -102,7 +102,7 @@ class BaseVisualizer:
             
             # 数据标准化
             if chunk is None:
-                return np.zeros(BASE_PARAMS['n_fft'])
+                return np.zeros(self.audio_processor.n_fft)
                 
             # 统一转换为单声道
             if len(chunk.shape) > 1:
@@ -112,7 +112,7 @@ class BaseVisualizer:
             
         except Exception as e:
             print(f"音频数据获取失败: {str(e)}")
-            return np.zeros(BASE_PARAMS['n_fft'])  # 返回静音数据防止崩溃
+            return np.zeros(self.audio_processor.n_fft)  # 返回静音数据防止崩溃
 
     def _init_base_plot(self):
         """创建基础画布并返回共享位置信息"""
