@@ -165,27 +165,29 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
     def get_current_time(self) -> float:
         """获取从开始处理到现在的持续时间"""
         return time.time() - self.start_time
+
     def cleanup(self) -> None:
         """清理资源"""
         self._stop_stream()
 
 class FileAudioProcessor(BaseAudioProcessor):
     """音频文件处理器（支持循环播放）"""
-    def __init__(self, file_path: str):
+    def __init__(self):
         super().__init__(
             default_sample_rate=BASE_PARAMS['default_sample_rate'],
             default_chunk_size=BASE_PARAMS['chunk_size'],
             default_n_fft=BASE_PARAMS['n_fft']
         )
-        self.file_path = file_path          # 音频文件路径
         self.audio_blocks = []              # 预分割的音频块列表
         self.current_frame = 0              # 当前播放位置
         self.stream = None                  # 输出流对象
         self.loop_playback = True           # 循环播放标志
-        self._load_audio_file()             # 加载并预处理文件
 
-    def _load_audio_file(self) -> None:
+    def load_audio_file(self, file_path: str) -> None:
         """加载并预处理音频文件"""
+        self.cleanup()
+        self.file_path = file_path          # 音频文件路径
+        
         try:
             # 使用librosa加载音频（保持原始采样率）
             y, original_sample_rate = librosa.load(
@@ -205,6 +207,7 @@ class FileAudioProcessor(BaseAudioProcessor):
                 self.audio_blocks.append(chunk)
                 
             print(f"文件加载完成，总时长：{total_frames/self.sample_rate:.2f}秒")
+            self.start_stream()
         except Exception as e:
             raise RuntimeError(f"文件加载失败: {e}")
 
@@ -250,12 +253,27 @@ class FileAudioProcessor(BaseAudioProcessor):
         with self.lock:
             base_time = (self.current_frame * self.chunk_size) / self.sample_rate
             return max(base_time, 0.001)
+        
+    def get_total_seconds(self) -> float:
+        return len(self.audio_blocks) * self.chunk_size / self.sample_rate  # 总时长（秒
+        
+    def get_total_frames(self):
+        return len(self.audio_blocks)  # 总帧数
+    
+    def get_current_frame(self):
+        return self.current_frame  # 当前帧数
+    
+    def seek(self, position):
+        with self.lock:
+            self.current_frame = min(max(0, position), len(self.audio_blocks) -1)
 
     def cleanup(self) -> None:
         """释放音频流资源"""
         if self.stream and self.stream.active:
             self.stream.stop()
             self.stream.close()
+        self.audio_blocks = []
+        self.current_frame = 0
         print("文件播放器已清理")
 
     def restart(self) -> None:

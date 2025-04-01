@@ -111,6 +111,11 @@ class MelodyLayer(BaseLayer):
             self.scatter.set_array(np.array([]))
 
         return [self.scatter]
+    
+    def clean(self):
+        self.times = []
+        self.freqs = []
+        self.volumes = []
 
     def is_frequency_multiplication_relationship(self, freq1, freq2, tolerance):
         """
@@ -161,7 +166,7 @@ class MelodyLayer(BaseLayer):
             time = self.times[-i-2]
             multiplication = self.is_frequency_multiplication_relationship(self.possible_misjudgment_peak_freq, freq, MELODY_LAYER_PARAMS['multiplication_tolerance'])
             if multiplication == 0:
-                print(f'warning: try to fix non multiplication relationship data, time: {time:.1f}, freq: {freq:.1f}, multiplication: {multiplication:.1f}, len: {len(self.freqs)}')
+                # print(f'warning: try to fix non multiplication relationship data, time: {time:.1f}, freq: {freq:.1f}, len: {len(self.freqs)}')
                 continue
             if abs(multiplication) == 1:
                 # 修复完成

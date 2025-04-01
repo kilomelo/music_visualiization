@@ -21,6 +21,10 @@ class BaseLayer(ABC):
         :return: list[Artist] 需要渲染的绘图元素
         """
         pass
+    @abstractmethod
+    def clean(self):
+        """清理绘图资源"""
+        pass
     def on_audio_params_changed(self, sample_rate, chunk_size, n_fft):
         """音频参数变化时调用"""
         pass

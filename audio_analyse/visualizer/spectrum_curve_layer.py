@@ -102,3 +102,5 @@ class SpectrumCurveLayer(BaseLayer):
         interp_data = data_protocol.spectrum[0]
         self.line.set_data(self.x_new, interp_data['smooth'] if SPECTRUM_CURVE_LAYER_PARAMS['smoothed_curve'] else interp_data['raw'])
         return [self.line]
+    def clean(self):
+        self.line.set_data([], [])

@@ -175,3 +175,6 @@ class PeakLayer(BaseLayer):
             zorder = PEAK_LAYER_PARAMS['zorder']
         )
         self.artifacts['lines'].append(hline)
+
+    def clean(self):
+        self.cache = []

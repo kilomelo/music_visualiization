@@ -82,6 +82,11 @@ class MplCanvas(FigureCanvas):
         )
         plt.show()
 
+    def clean(self):
+        self.data_buffer.clear()
+        for layer in self.layers:
+            layer.clean()
+
     def on_audio_params_changed(self, sample_rate, chunk_size, n_fft):
         """响应音频参数变化"""
         for layer in self.layers:

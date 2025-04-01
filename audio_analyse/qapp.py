@@ -1,35 +1,35 @@
+# qapp.py
 import sys
 import os
 import time
 import threading
 import numpy as np
 from PyQt5.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QPushButton, QListWidget, QListWidgetItem
+    QApplication, QMainWindow, QWidget, QHBoxLayout, QListWidgetItem
 )
 from PyQt5.QtCore import Qt
 from audio_processor import RealtimeAudioProcessor, FileAudioProcessor
 from visualizer.mpl_canvas import MplCanvas
+from control_panel import ControlPanel
 from config import BASE_PARAMS
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         if len(sys.argv) > 1:  # 文件模式
-            self.audio_processor = FileAudioProcessor(sys.argv[1])
-            self.audio_processor.start_stream()
+            self.audio_processor = FileAudioProcessor()
+            self.audio_processor.load_audio_file(sys.argv[1])
         else:                  # 实时模式
             self.audio_processor = RealtimeAudioProcessor()
         self._init_ui()
-        self._connect_signals()
+        self._connect_external_signals()
+        self.compute_interval = BASE_PARAMS['compute_interval']
         # 控制参数
         self.processing = True
-        self.compute_interval = BASE_PARAMS['compute_interval']
-        
         # 创建独立线程
         self.compute_thread = threading.Thread(target=self._compute_loop)
         self.compute_thread.start()
-
+        self._update_slider_state()
         self.canvas.start_animation()
 
     def _init_ui(self):
@@ -48,50 +48,21 @@ class MainWindow(QMainWindow):
         self.audio_processor.add_params_observer(self.canvas)
         
         # 右侧控件区
-        control_widget = QWidget()
-        control_layout = QVBoxLayout()
-        control_widget.setLayout(control_layout)
-
-        # 上部按钮区
-        btn_group = QWidget()
-        btn_layout = QVBoxLayout()
-        btn_group.setLayout(btn_layout)
-        
-        self.btn_play = QPushButton("▶ Play")
-        self.btn_pause = QPushButton("⏸ Pause")
-        self.btn_stop = QPushButton("⏹ Stop")
-        btn_layout.addWidget(self.btn_play)
-        btn_layout.addWidget(self.btn_pause)
-        btn_layout.addWidget(self.btn_stop)
-        
-        # 下部文件列表区
-        self.file_list = QListWidget()
-        self._load_audio_files()
-        
-        # 设置列表样式
-        self.file_list.setStyleSheet("""
-            QListWidget::item:hover { background: #505050; }
-            QListWidget::item:selected { background: #406080; }
-        """)
-        self.file_list.setAlternatingRowColors(True)
-
-        control_layout.addWidget(btn_group, stretch=1)
-        control_layout.addWidget(self.file_list, stretch=3)
-        main_layout.addWidget(control_widget, stretch=1)
-        
+        self.control_panel = ControlPanel()
+        main_layout.addWidget(self.control_panel, stretch=1)
+        # 初始化控制面板状态
+        self.control_panel.update_file_list()
         self.setCentralWidget(main_widget)
 
-    def _connect_signals(self):
+    def _connect_external_signals(self):
         """连接信号与槽"""
-        # 按钮点击事件
-        self.btn_play.clicked.connect(lambda: print("Play button clicked"))
-        self.btn_pause.clicked.connect(lambda: print("Pause button clicked"))
-        self.btn_stop.clicked.connect(lambda: print("Stop button clicked"))
-        
-        # 文件列表双击事件
-        self.file_list.itemDoubleClicked.connect(self._on_file_selected)
+        self.control_panel.file_selected.connect(self._on_file_selected)
+        self.control_panel.play_clicked.connect(lambda: print("Play clicked"))
+        self.control_panel.pause_clicked.connect(lambda: print("Pause clicked"))
+        self.control_panel.stop_clicked.connect(lambda: print("Stop clicked"))
+        self.control_panel.slider_released.connect(self._on_slider_released)
 
-    def _load_audio_files(self):
+    def update_file_list(self):
         """加载音频文件列表"""
         audio_files = [
             f for f in os.listdir('.')
@@ -102,15 +73,44 @@ class MainWindow(QMainWindow):
             item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.file_list.addItem(item)
 
-    def _on_file_selected(self, item):
+    def _on_file_selected(self, file_name):
         """处理文件选择事件"""
-        print(f"Selected file: {item.text()}")
+        print(f"Selected file: {file_name}")
+        if not file_name: return
+        if isinstance(self.audio_processor, FileAudioProcessor) and self.audio_processor.file_path == file_name: return
+        if not isinstance(self.audio_processor, FileAudioProcessor):
+            self.audio_processor.cleanup()
+            self.audio_processor = FileAudioProcessor()
+        self.canvas.clean()
+        self.audio_processor.load_audio_file(file_name)
+        self._update_slider_state()
         # 在此处添加文件加载逻辑
+
+    def _update_slider_state(self):
+        """更新进度条状态"""
+        is_file_mode = isinstance(self.audio_processor, FileAudioProcessor)
+        max_frames = self.audio_processor.get_total_frames() if is_file_mode else 0
+        self.control_panel.set_slider_state(is_file_mode, max_frames)
+
+    def _on_slider_released(self, value):
+        """滑块释放后恢复播放"""
+        if not isinstance(self.audio_processor, FileAudioProcessor): return
+        self.audio_processor.seek(value)
 
     def _compute_loop(self):
         """高频计算循环"""
         while self.processing:
             start_time = time.time()
+
+            # 更新进度条
+            if isinstance(self.audio_processor, FileAudioProcessor):
+                current_frame = self.audio_processor.get_current_frame()
+                # 通过控制面板接口更新
+                if not self.control_panel.slider_being_controlled:
+                    self.control_panel.set_slider_value(current_frame)
+                current_seconds = self.audio_processor.get_current_time()
+                total_seconds = self.audio_processor.get_total_seconds()
+                self.control_panel.update_time_label(current_seconds, total_seconds)
             if self.audio_processor.data_ready.is_set():
                 # 获取并处理数据
                 chunk = self._get_audio_chunk()
@@ -153,11 +153,21 @@ class MainWindow(QMainWindow):
             print(f"音频数据获取失败: {str(e)}")
             return np.zeros(self.audio_processor.n_fft)  # 返回静音数据防止崩溃
 
-    def closeEvent(self, event):        
-        print("Closing application...")
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Left:
+            print("Left key pressed")
+        elif event.key() == Qt.Key_Right:
+            print("Right key pressed")
+
+    def clean(self):
+        self.canvas.clean()
         self.processing = False
         self.compute_thread.join()
         self.audio_processor.cleanup()
+        
+    def closeEvent(self, event):        
+        print("Closing application...")
+        self.clean()
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
