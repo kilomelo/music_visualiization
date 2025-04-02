@@ -11,7 +11,7 @@ class ControlPanel(QWidget):
     file_selected = pyqtSignal(str)
     play_clicked = pyqtSignal()
     pause_clicked = pyqtSignal()
-    stop_clicked = pyqtSignal()
+    record_mode_clicked = pyqtSignal()
     slider_released = pyqtSignal(int)
     slider_moved = pyqtSignal(int)
     slider_pressed = pyqtSignal()
@@ -35,7 +35,7 @@ class ControlPanel(QWidget):
         # 按钮组
         self.btn_play = QPushButton("▶ Play")
         self.btn_pause = QPushButton("⏸ Pause")
-        self.btn_stop = QPushButton("⏹ Stop")
+        self.btn_record_mode = QPushButton("Record mode")
         
         # 文件列表
         self.file_list = QListWidget()
@@ -85,7 +85,7 @@ class ControlPanel(QWidget):
         layout = QVBoxLayout(btn_group)
         layout.addWidget(self.btn_play)
         layout.addWidget(self.btn_pause)
-        layout.addWidget(self.btn_stop)
+        layout.addWidget(self.btn_record_mode)
         return btn_group
 
     def _connect_internal_signals(self):
@@ -95,12 +95,18 @@ class ControlPanel(QWidget):
         )
         self.btn_play.clicked.connect(self.play_clicked)
         self.btn_pause.clicked.connect(self.pause_clicked)
-        self.btn_stop.clicked.connect(self.stop_clicked)
+        self.btn_record_mode.clicked.connect(self.record_mode_clicked)
         self.progress_slider.sliderReleased.connect(
             lambda: self.slider_released.emit(self.progress_slider.value())
         )
         self.progress_slider.sliderPressed.connect(self._on_slider_pressed)
         self.progress_slider.sliderReleased.connect(self._on_slider_released)
+
+    def update_button_state(self, is_file_mode):
+        """更新按钮状态"""
+        self.btn_play.setEnabled(is_file_mode)
+        self.btn_pause.setEnabled(is_file_mode)
+        self.btn_record_mode.setEnabled(is_file_mode)
 
     def _on_slider_pressed(self):
         self.slider_being_controlled = True
@@ -127,6 +133,11 @@ class ControlPanel(QWidget):
         if enabled:
             self.progress_slider.setRange(0, max_value)
             self.progress_slider.setValue(0)
+        else:
+            self.progress_slider.setRange(0, 0)
+            self.progress_slider.setValue(0)
+            self.update_time_label(0, 0)
+            
     def set_slider_value(self, value):
         """设置进度条值"""
         self.progress_slider.setValue(value)

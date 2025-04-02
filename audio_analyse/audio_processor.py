@@ -224,7 +224,7 @@ class FileAudioProcessor(BaseAudioProcessor):
                     else:
                         if self.loop_playback:
                             self.current_frame = 0
-                            print("\n循环播放")
+                            print("循环播放")
                         else:
                             raise sd.CallbackStop
             except Exception as e:
@@ -274,10 +274,4 @@ class FileAudioProcessor(BaseAudioProcessor):
             self.stream.close()
         self.audio_blocks = []
         self.current_frame = 0
-        print("文件播放器已清理")
-
-    def restart(self) -> None:
-        """重置播放进度"""
-        with self.lock:
-            self.current_frame = 0
-        print("播放进度已重置")
+        # print("文件播放器已清理")
