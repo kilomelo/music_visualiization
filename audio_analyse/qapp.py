@@ -81,6 +81,8 @@ class MainWindow(QMainWindow):
         if not isinstance(self.audio_processor, FileAudioProcessor):
             self.audio_processor.cleanup()
             self.audio_processor = FileAudioProcessor()
+            self.audio_processor.add_params_observer(self.canvas)
+            
         self.canvas.clean()
         self.audio_processor.load_audio_file(file_name)
         self._update_slider_state()
