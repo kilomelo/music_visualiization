@@ -30,11 +30,12 @@ class MainWindow(QMainWindow):
         self.compute_thread = threading.Thread(target=self._compute_loop)
         self.compute_thread.start()
 
-        self.control_panel.set_slider_state(self._is_file_mode(), self.audio_processor.get_total_frames() if self._is_file_mode() else 0)
-        self.control_panel.update_button_state(self._is_file_mode())
+        self.control_panel.set_slider_state(self._is_file_mode, self.audio_processor.get_total_frames() if self._is_file_mode else 0)
+        self.control_panel.update_button_state(self._is_file_mode, (not self._is_file_mode) and self.audio_processor.is_recording)
         self.canvas.start_animation()
 
-    def _is_file_mode(self): return isinstance(self.audio_processor, FileAudioProcessor)
+    @property
+    def _is_file_mode(self) -> bool: return isinstance(self.audio_processor, FileAudioProcessor)
 
     def _init_ui(self):
         """初始化界面布局"""
@@ -61,10 +62,10 @@ class MainWindow(QMainWindow):
     def _connect_external_signals(self):
         """连接信号与槽"""
         self.control_panel.file_selected.connect(self._on_file_selected)
-        self.control_panel.play_clicked.connect(lambda: print("Play clicked"))
-        self.control_panel.pause_clicked.connect(lambda: print("Pause clicked"))
+        self.control_panel.start_end_record_clicked.connect(self._on_start_end_record_clicked)
         self.control_panel.record_mode_clicked.connect(self._on_record_mode_clicked)
         self.control_panel.slider_released.connect(self._on_slider_released)
+        self.control_panel.reduce_noise_toggled.connect(self._on_reduce_noise_toggled)
 
     def update_file_list(self):
         """加载音频文件列表"""
@@ -77,22 +78,32 @@ class MainWindow(QMainWindow):
             item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.file_list.addItem(item)
 
+    def _on_start_end_record_clicked(self):
+        if self._is_file_mode: return
+        if self.audio_processor.is_recording:
+            self.audio_processor.stop_recording()
+            self.control_panel.update_button_state(False, False)
+            self.control_panel.update_file_list()
+        else:
+            self.audio_processor.start_recording()
+            self.control_panel.update_button_state(False, True)
+
     def _on_record_mode_clicked(self):
         print("Record mode clicked")
-        if not self._is_file_mode(): return
+        if not self._is_file_mode: return
         self.audio_processor.cleanup()
         self.audio_processor = RealtimeAudioProcessor()
         self.audio_processor.add_params_observer(self.canvas)
         self.canvas.clean()
         self.control_panel.set_slider_state(False, 0)
-        self.control_panel.update_button_state(False)
+        self.control_panel.update_button_state(False, False)
         print('切换到录音模式')
 
     def _on_file_selected(self, file_name):
         """处理文件选择事件"""
         if not file_name: return
-        if self._is_file_mode() and self.audio_processor.file_path == file_name: return
-        if not self._is_file_mode():
+        if self._is_file_mode and self.audio_processor.file_path == file_name: return
+        if not self._is_file_mode:
             print('切换到文件模式')
             self.audio_processor.cleanup()
             self.audio_processor = FileAudioProcessor()
@@ -101,13 +112,18 @@ class MainWindow(QMainWindow):
         self.canvas.clean()
         self.audio_processor.load_audio_file(file_name)
         self.control_panel.set_slider_state(True, self.audio_processor.get_total_frames())
-        self.control_panel.update_button_state(True)
+        self.control_panel.update_button_state(True, False)
         print(f"Selected file: {file_name}")
 
     def _on_slider_released(self, value):
         """滑块释放后恢复播放"""
-        if not self._is_file_mode(): return
+        if not self._is_file_mode: return
         self.audio_processor.seek(value)
+
+    def _on_reduce_noise_toggled(self, checked):
+        """降噪开关"""
+        print(f"Reduce noise: {checked}")
+        if not self._is_file_mode: self.audio_processor.reduce_noise = checked != 0
 
     def _compute_loop(self):
         """高频计算循环"""
@@ -115,7 +131,7 @@ class MainWindow(QMainWindow):
             start_time = time.time()
 
             # 更新进度条
-            if self._is_file_mode():
+            if self._is_file_mode:
                 current_frame = self.audio_processor.get_current_frame()
                 # 通过控制面板接口更新
                 total_seconds = self.audio_processor.get_total_seconds()
@@ -141,7 +157,7 @@ class MainWindow(QMainWindow):
         """核心音频数据获取方法"""
         try:
             # 文件播放模式
-            if self._is_file_mode():
+            if self._is_file_mode:
                 chunk = self.audio_processor.get_latest_block()
             # 实时音频输入模式
             else:

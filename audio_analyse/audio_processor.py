@@ -1,11 +1,15 @@
 # audio_processor.py - 音频处理模块
 import sounddevice as sd
+import soundfile as sf
 import librosa
+import noisereduce as nr
+from scipy.io import wavfile
 import numpy as np
 from collections import deque
 import threading
 import time
 from abc import ABC, abstractmethod
+from datetime import datetime
 from config import BASE_PARAMS
 
 class BaseAudioProcessor(ABC):
@@ -88,6 +92,14 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
         self.stream = None                   # 音频流对象
         self._init_device_monitor()          # 启动设备监控线程
 
+        # 新增录音相关属性
+        self.recording_lock = threading.Lock()    # 录音专用锁
+        self._is_recording = False                # 录音状态标志
+        self.recording_buffer = []                # 录音数据缓冲区
+        self.active_recording_blocks = 0          # 录音块计数器
+
+        self.reduce_noise = False                 # 录音保存时是否额外生成降噪后的音频
+
     def _init_device_monitor(self) -> None:
         """启动独立的设备状态监控线程"""
         def monitor_task():
@@ -133,7 +145,72 @@ class RealtimeAudioProcessor(BaseAudioProcessor):
                 processed_data = indata[:, 0] if indata.ndim == 2 else indata.flatten()
             self.audio_blocks.append(processed_data.copy())
             self.processed_blocks += 1
+
+            # 新增录音数据收集
+            with self.recording_lock:
+                if self._is_recording:
+                    self.recording_buffer.append(processed_data.copy())
+                    self.active_recording_blocks += 1
         self.data_ready.set()
+
+    def start_recording(self) -> None:
+        """开始录音"""
+        with self.recording_lock:
+            if self._is_recording: return
+            self._is_recording = True
+            self.recording_buffer.clear()
+            self.active_recording_blocks = 0
+            print("录音已开始...")
+
+    def stop_recording(self) -> None:
+        """停止录音并保存文件"""
+        with self.recording_lock:
+            if not self._is_recording: return
+            self._is_recording = False
+            if len(self.recording_buffer) > 0:
+                try:
+                    audio_data = np.concatenate(self.recording_buffer)
+                    # 维度修正
+                    if audio_data.ndim == 1:
+                        audio_data = audio_data.reshape(-1, 1)
+                    timestamp = datetime.now().strftime("%H%M%S-%y%m%d")
+                    filename = f"{timestamp}.wav"
+                    sf.write(
+                        filename, 
+                        audio_data, 
+                        int(self.sample_rate),
+                        subtype='PCM_16'
+                    )
+
+                    if self.reduce_noise:
+                        # 关键修改点1：直接对内存数据降噪
+                        reduced_noise = nr.reduce_noise(
+                            y=audio_data.flatten(),  # 兼容单声道/立体声
+                            sr=int(self.sample_rate),  # 强制转为int类型
+                            stationary=True
+                        )
+                        if reduced_noise.ndim == 1:
+                            reduced_noise = reduced_noise.reshape(-1, 1)
+                        filename = f"{timestamp}-denoise.wav"
+                        # 强制采样率为整数
+                        sf.write(
+                            filename, 
+                            reduced_noise, 
+                            int(self.sample_rate),
+                            subtype='PCM_16'
+                        )
+                    
+                    print(f"已保存录音文件: {filename}")
+                except Exception as e:
+                    print(f"保存录音失败: {e}")
+            self.recording_buffer.clear()
+            print("录音已停止")
+
+    @property
+    def is_recording(self) -> bool:
+        """获取当前录音状态"""
+        with self.recording_lock:
+            return self._is_recording
 
     def _start_stream(self, channels: int) -> None:
         """启动音频输入流"""

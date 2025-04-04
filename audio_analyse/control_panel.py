@@ -1,17 +1,19 @@
 # control_panel.py
 import os
+from datetime import datetime
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QPushButton, 
-    QListWidget, QListWidgetItem, QSlider, QLabel
+    QListWidget, QListWidgetItem, QSlider, QLabel, QCheckBox
 )
 from PyQt5.QtCore import Qt, pyqtSignal
+from ui_widget.blink_btn import BlinkButton
 
 class ControlPanel(QWidget):
     # 自定义信号
     file_selected = pyqtSignal(str)
-    play_clicked = pyqtSignal()
-    pause_clicked = pyqtSignal()
+    start_end_record_clicked = pyqtSignal()
     record_mode_clicked = pyqtSignal()
+    reduce_noise_toggled = pyqtSignal(int)
     slider_released = pyqtSignal(int)
     slider_moved = pyqtSignal(int)
     slider_pressed = pyqtSignal()
@@ -33,9 +35,11 @@ class ControlPanel(QWidget):
         self._init_progress_style()
         
         # 按钮组
-        self.btn_play = QPushButton("▶ Play")
-        self.btn_pause = QPushButton("⏸ Pause")
+        self.btn_start_end_record = BlinkButton("Start record")
         self.btn_record_mode = QPushButton("Record mode")
+
+        # 勾选框
+        self.toggle_reduce_noise = QCheckBox("Save the noise-reduced audio")
         
         # 文件列表
         self.file_list = QListWidget()
@@ -45,6 +49,7 @@ class ControlPanel(QWidget):
         layout.addWidget(self.progress_slider)
         layout.addWidget(self.time_label)
         layout.addWidget(self._create_btn_group())
+        layout.addWidget(self._create_toggle_group())
         layout.addWidget(self.file_list)
 
     def _init_progress_style(self):
@@ -83,30 +88,43 @@ class ControlPanel(QWidget):
         """创建按钮容器"""
         btn_group = QWidget()
         layout = QVBoxLayout(btn_group)
-        layout.addWidget(self.btn_play)
-        layout.addWidget(self.btn_pause)
+        layout.addWidget(self.btn_start_end_record)
         layout.addWidget(self.btn_record_mode)
         return btn_group
+    
+    def _create_toggle_group(self):
+        """创建勾选框容器"""
+        toggle_group = QWidget()
+        layout = QVBoxLayout(toggle_group)
+        layout.addWidget(self.toggle_reduce_noise)
+        return toggle_group
 
     def _connect_internal_signals(self):
         """内部信号连接"""
         self.file_list.itemDoubleClicked.connect(
             lambda item: self.file_selected.emit(item.text())
         )
-        self.btn_play.clicked.connect(self.play_clicked)
-        self.btn_pause.clicked.connect(self.pause_clicked)
+        self.btn_start_end_record.clicked.connect(self.start_end_record_clicked)
         self.btn_record_mode.clicked.connect(self.record_mode_clicked)
+        self.toggle_reduce_noise.stateChanged.connect(self.reduce_noise_toggled)
         self.progress_slider.sliderReleased.connect(
             lambda: self.slider_released.emit(self.progress_slider.value())
         )
         self.progress_slider.sliderPressed.connect(self._on_slider_pressed)
         self.progress_slider.sliderReleased.connect(self._on_slider_released)
 
-    def update_button_state(self, is_file_mode):
+    def update_button_state(self, is_file_mode, is_recording):
         """更新按钮状态"""
-        self.btn_play.setEnabled(is_file_mode)
-        self.btn_pause.setEnabled(is_file_mode)
+        print(f'update_button_state, is_file_mode: {is_file_mode}, is_recording: {is_recording}')
+        self.btn_start_end_record.setEnabled(not is_file_mode)
         self.btn_record_mode.setEnabled(is_file_mode)
+        
+        if is_recording:
+            self.btn_start_end_record.setText("Recording, click to stop")
+            self.btn_start_end_record.start_blink()
+        else:
+            self.btn_start_end_record.setText("Start record")
+            self.btn_start_end_record.stop_blink()
 
     def _on_slider_pressed(self):
         self.slider_being_controlled = True
@@ -119,11 +137,15 @@ class ControlPanel(QWidget):
         """更新文件列表"""
         self.file_list.clear()
         audio_files = [
-            f for f in os.listdir('.')
+            (f, os.path.getctime(f))  # 组成(文件名, 时间戳)元组
+            for f in os.listdir('.')
             if f.lower().endswith(('.wav', '.mp3', '.ogg'))
         ]
-        for file in sorted(audio_files):
-            item = QListWidgetItem(file)
+
+        # 按时间戳降序排序（新文件在前）
+        sorted_files = sorted(audio_files, key=lambda x: x[1], reverse=True)
+        for file_name, _ in sorted_files:
+            item = QListWidgetItem(file_name)
             item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.file_list.addItem(item)
 
