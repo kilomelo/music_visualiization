@@ -1,0 +1,127 @@
+# Music Visualization
+
+这是一个用于音频录制、播放、频谱分析和音高可视化的 Python 项目。项目主要面向乐音/人声分析：实时显示频谱峰值、音名、音分偏差，并可把音频提取成 CSV 后进行人工修正。
+
+## 功能概览
+
+- 实时监听输入设备，显示频谱曲线、峰值、音名和音分偏差。
+- 支持录音，并可选择额外保存降噪后的音频文件。
+- 支持加载音频文件播放，并同步做实时可视化。
+- 支持在文件模式下选择时间段，统计 H1/H2/H3 泛音峰值的平均频率、标准差、样本数、比例和音分偏差。
+- 支持从音频中提取音高和响度数据到 CSV。
+- 支持在离线播放器中分段播放音频，并框选修正 CSV 音高数据。
+
+## 项目结构
+
+```text
+audio_analyse/
+  qapp.py                         主可视化程序入口
+  audio_processor.py              实时音频输入和文件播放处理
+  control_panel.py                PyQt 控制面板
+  config.py                       采样率、FFT、图层参数等配置
+  peak_detector.py                频谱峰值检测
+  pitch_utils.py                  频率、音名、音分转换
+  visualizer/
+    mpl_canvas.py                 Matplotlib 画布和渲染调度
+    spectrum_curve_layer.py       频谱曲线图层
+    peak_layer.py                 峰值、音名、音分偏差图层
+    melody_layer.py               旋律轨迹图层
+
+audio_player.py                   离线音频/CSV 修正工具
+extract_music_info.py             从音频提取 pitch/loudness 到 CSV
+music_info_preview.py             CSV 数据预览
+wav_generator.py                  生成测试扫频音频
+alt_data.py                       CSV 列名格式转换脚本
+```
+
+## 依赖
+
+项目当前没有依赖清单文件。根据代码 import，主要依赖包括：
+
+```text
+PyQt5
+numpy
+pandas
+matplotlib
+librosa
+scipy
+sounddevice
+soundfile
+noisereduce
+pydub
+tqdm
+```
+
+`pydub` 通常还需要本机安装 `ffmpeg`。
+
+## 运行方式
+
+实时录音/监听模式：
+
+```bash
+python audio_analyse/qapp.py
+```
+
+打开音频文件并播放分析：
+
+```bash
+python audio_analyse/qapp.py path/to/audio.wav
+```
+
+加载音频文件后，左侧频谱区域上方会显示整段波形。可以在右侧控制面板设置 `Start` / `End` 时间段，也可以直接在波形图上按住并拖动选择分析区间，波形图会高亮当前选区。点击 `Analyze harmonics` 后，该功能会直接扫描所选区间对应的音频块，统计接近 `1:2:3` 的 H1/H2/H3 峰值频率，不需要先完整播放该区间。
+
+如果已经显示过分析结果，之后又通过输入框或波形拖拽修改了分析区间，`Analyze harmonics` 按钮会变成提示色，表示当前表格结果已经和选区不一致，需要重新计算。
+
+文件播放模式下可以勾选 `Mute playback`。静音时播放进度和实时分析仍会继续推进，但不会向输出设备播放声音。
+
+分析完成后可以点击 `Copy results`，将当前结果表以制表符分隔的表格数据复制到剪贴板，方便粘贴到 Numbers、Excel 或其他表格工具中。
+
+结果表字段含义：
+
+- `Mean Hz`: 该泛音峰值的平均频率。
+- `Std Hz`: 频率标准差，越小说明该泛音越稳定。
+- `N`: 参与统计的样本数。
+- `Ratio`: 相对 H1 的频率比例。
+- `Dev`: 相对理想 `1:2:3` 比例的音分偏差。该值基于完整精度的平均频率计算，表格中保留两位小数。
+
+离线音频和 CSV 修正工具：
+
+```bash
+python audio_player.py
+```
+
+注意：`audio_player.py` 当前硬编码使用 `250218秋宵吟干音.wav` 和 `qxy.csv`，需要修改文件底部的参数或后续改造成命令行参数。
+
+从音频提取音高和响度：
+
+```bash
+python extract_music_info.py
+```
+
+注意：`extract_music_info.py` 当前也硬编码了输入音频和输出 CSV 路径。
+
+## CSV 格式注意
+
+当前代码里存在两种 CSV 列名格式：
+
+- `audio_player.py` 期望：`Time (s), Pitch (Hz), Loudness (dB)`
+- `extract_music_info.py` 当前输出：`Name, Time_s, Pitch_Hz, Loudness_dB`
+
+如果重新运行提取脚本后直接用 `audio_player.py` 打开，可能会因为列名不一致而报错。建议后续统一 CSV schema。
+
+## Git 忽略规则
+
+仓库会忽略：
+
+- Python 缓存文件
+- macOS 系统文件，例如 `.DS_Store` 和 AppleDouble `._*`
+- 生成的 `.wav`、`.mp3`、`.ogg` 和 `.csv` 数据文件
+
+音频和 CSV 数据文件通常体积较大，默认不纳入版本管理。
+
+## 已知改进点
+
+- 增加 `requirements.txt` 或 `pyproject.toml`。
+- 把硬编码音频/CSV 路径改为命令行参数。
+- 统一 CSV 列名格式。
+- 为核心音高转换和峰值检测逻辑补充最小测试。

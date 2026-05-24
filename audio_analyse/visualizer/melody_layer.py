@@ -116,6 +116,11 @@ class MelodyLayer(BaseLayer):
         self.times = []
         self.freqs = []
         self.volumes = []
+        self.possible_misjudgment_peak_time = None
+        self.possible_misjudgment_peak_freq = None
+        if self.scatter:
+            self.scatter.set_offsets(np.empty((0, 2)))
+            self.scatter.set_array(np.array([]))
 
     def is_frequency_multiplication_relationship(self, freq1, freq2, tolerance):
         """

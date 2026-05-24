@@ -80,3 +80,13 @@ MELODY_LAYER_PARAMS = {
     'multiplication_tolerance': 0.05,
     'misjudgment_max_duration': 0.2,
 }
+
+# 泛音列分析参数
+HARMONIC_ANALYSIS_PARAMS = {
+    'max_harmonic': 3,           # 默认分析 H1/H2/H3
+    'cents_tolerance': 50,       # 峰值归类到某个泛音时允许的最大音分偏差
+    'min_volume_db': -50.0,      # 低于该整体音量的帧不参与统计
+    'min_samples': 5,            # 结果可信所需的最少样本数
+    'trim_ratio': 0.1,           # 均值计算时两端裁剪比例，降低偶发干扰峰影响
+    'base_support_ratio': 0.6,   # 基频峰簇至少达到最高稳定峰簇该比例的帧支持度
+}

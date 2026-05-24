@@ -178,3 +178,9 @@ class PeakLayer(BaseLayer):
 
     def clean(self):
         self.cache = []
+        self.detector = None
+        self._clear_artifacts()
+
+    def on_audio_params_changed(self, sample_rate, chunk_size, n_fft):
+        self.cache = []
+        self.detector = None

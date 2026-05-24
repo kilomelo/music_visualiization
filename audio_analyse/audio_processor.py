@@ -259,6 +259,7 @@ class FileAudioProcessor(BaseAudioProcessor):
         self.current_frame = 0              # 当前播放位置
         self.stream = None                  # 输出流对象
         self.loop_playback = True           # 循环播放标志
+        self.muted = False                  # 静音时仍推进播放进度，但输出零值
 
     def load_audio_file(self, file_path: str) -> None:
         """加载并预处理音频文件"""
@@ -295,13 +296,14 @@ class FileAudioProcessor(BaseAudioProcessor):
             try:
                 with self.lock:
                     if self.current_frame < len(self.audio_blocks):
-                        outdata[:] = self.audio_blocks[self.current_frame].reshape(-1, 1)
+                        block = self.audio_blocks[self.current_frame].reshape(-1, 1)
+                        outdata[:] = 0 if self.muted else block
                         self.current_frame += 1
                         self.data_ready.set()
                     else:
                         if self.loop_playback:
                             self.current_frame = 0
-                            print("循环播放")
+                            # print("循环播放")
                         else:
                             raise sd.CallbackStop
             except Exception as e:
@@ -343,6 +345,10 @@ class FileAudioProcessor(BaseAudioProcessor):
     def seek(self, position):
         with self.lock:
             self.current_frame = min(max(0, position), len(self.audio_blocks) -1)
+
+    def set_muted(self, muted):
+        with self.lock:
+            self.muted = bool(muted)
 
     def cleanup(self) -> None:
         """释放音频流资源"""

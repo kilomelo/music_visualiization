@@ -8,6 +8,7 @@ from visualizer.base_layer import BaseLayer
 class SpectrumCurveLayer(BaseLayer):
     def __init__(self):
         self.sample_rate = None
+        self.n_fft = None
         self.x_subband = None
         self.x_new = None
         self.line = None
@@ -16,8 +17,7 @@ class SpectrumCurveLayer(BaseLayer):
     def on_audio_params_changed(self, sample_rate, chunk_size, n_fft):
         """响应音频参数变化"""
         print(f'[Layer] SpectrumCurveLayer: sample_rate changed to {sample_rate}')
-        # 只有当参数实际变化时才更新
-        if sample_rate != self.sample_rate:
+        if sample_rate != self.sample_rate or n_fft != self.n_fft:
             self.sample_rate = sample_rate
             self.n_fft = n_fft
             self._compute_freq_axis()
@@ -104,3 +104,4 @@ class SpectrumCurveLayer(BaseLayer):
         return [self.line]
     def clean(self):
         self.line.set_data([], [])
+        self.current_volume = -np.inf
