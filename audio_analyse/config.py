@@ -32,6 +32,16 @@ COLORS = {
     'melody_colormap': 'spring',
 }
 
+# 文件频谱图参数
+SPECTROGRAM_PARAMS = {
+    'visible': True,
+    'freq_range': (250, 1300),
+    'n_fft': 4096,
+    'hop_length': 512,
+    'dynamic_range_db': 70,
+    'cmap': 'magma',
+}
+
 # 频谱曲线层参数
 SPECTRUM_CURVE_LAYER_PARAMS = {
     'visible': True,                # 是否显示该层

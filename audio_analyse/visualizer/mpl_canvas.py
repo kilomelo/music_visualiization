@@ -8,7 +8,7 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from visualizer.spectrum_curve_layer import SpectrumCurveLayer
 from visualizer.peak_layer import PeakLayer
 from visualizer.melody_layer import MelodyLayer
-from config import BASE_PARAMS
+from config import BASE_PARAMS, SPECTROGRAM_PARAMS
 
 class DataProtocol:
     def __init__(self):
@@ -37,11 +37,13 @@ class MplCanvas(FigureCanvas):
         self.waveform_drag_start = None
         self.analysis_range_changed_callback = None
         self.fig = Figure(facecolor='black')
-        waveform_pos = [0, 0.82, 1, 0.18]
-        spectrum_pos = [0, 0, 1, 0.78]
+        waveform_pos = [0, 0.88, 1, 0.12]
+        spectrogram_pos = [0, 0.72, 1, 0.15]
+        spectrum_pos = [0, 0, 1, 0.69]
         super().__init__(self.fig)
         self.render_interval = BASE_PARAMS['render_interval']
         self._init_waveform_axis(waveform_pos)
+        self._init_spectrogram_axis(spectrogram_pos)
         self.layers = [SpectrumCurveLayer(), PeakLayer(), MelodyLayer()]
         for layer in self.layers:
             layer.initialize(self.fig, spectrum_pos)  # 使用独立坐标轴
@@ -60,7 +62,27 @@ class MplCanvas(FigureCanvas):
             lw=0.6,
             alpha=0.9,
         )
-        self.analysis_span = None
+        self.spectrogram_image = None
+        self.analysis_spans = []
+
+    def _init_spectrogram_axis(self, position):
+        self.spectrogram_ax = self.fig.add_axes(position, frameon=False)
+        self.spectrogram_ax.set_facecolor('black')
+        self.spectrogram_ax.set_xlim(0, 1)
+        self.spectrogram_ax.set_ylim(*SPECTROGRAM_PARAMS['freq_range'])
+        self.spectrogram_ax.tick_params(
+            axis='y',
+            colors='#9AA6B2',
+            labelsize=8,
+            length=2,
+            pad=1,
+        )
+        self.spectrogram_ax.tick_params(axis='x', bottom=False, labelbottom=False)
+        self.spectrogram_ax.set_yticks([
+            SPECTROGRAM_PARAMS['freq_range'][0],
+            sum(SPECTROGRAM_PARAMS['freq_range']) / 2,
+            SPECTROGRAM_PARAMS['freq_range'][1],
+        ])
 
     def _connect_waveform_events(self):
         self.mpl_connect('button_press_event', self._on_waveform_press)
@@ -93,27 +115,102 @@ class MplCanvas(FigureCanvas):
         self.waveform_ax.set_ylim(-1.05, 1.05)
         self.draw_idle()
 
+    def set_spectrogram(self, samples, sample_rate):
+        samples = np.asarray(samples, dtype=float).flatten()
+        if len(samples) == 0 or sample_rate <= 0 or not SPECTROGRAM_PARAMS['visible']:
+            self.clear_spectrogram()
+            return
+
+        n_fft = min(SPECTROGRAM_PARAMS['n_fft'], max(len(samples), 1))
+        hop_length = min(SPECTROGRAM_PARAMS['hop_length'], n_fft)
+        if len(samples) < n_fft:
+            samples = np.pad(samples, (0, n_fft - len(samples)))
+
+        window = np.hanning(n_fft)
+        frame_count = 1 + max(0, (len(samples) - n_fft) // hop_length)
+        spectra = []
+        for frame in range(frame_count):
+            start = frame * hop_length
+            chunk = samples[start:start + n_fft]
+            if len(chunk) < n_fft:
+                chunk = np.pad(chunk, (0, n_fft - len(chunk)))
+            spectrum = np.abs(np.fft.rfft(chunk * window))
+            spectra.append(spectrum)
+
+        if not spectra:
+            self.clear_spectrogram()
+            return
+
+        spectrogram = np.array(spectra).T
+        freqs = np.fft.rfftfreq(n_fft, d=1 / sample_rate)
+        freq_min, freq_max = SPECTROGRAM_PARAMS['freq_range']
+        freq_mask = (freqs >= freq_min) & (freqs <= freq_max)
+        if not np.any(freq_mask):
+            self.clear_spectrogram()
+            return
+
+        db = 20 * np.log10(spectrogram[freq_mask] + 1e-12)
+        db = db - np.max(db)
+        dynamic_range = SPECTROGRAM_PARAMS['dynamic_range_db']
+        db = np.clip(db, -dynamic_range, 0)
+
+        if self.spectrogram_image:
+            self.spectrogram_image.remove()
+        duration = len(samples) / sample_rate
+        self.spectrogram_image = self.spectrogram_ax.imshow(
+            db,
+            origin='lower',
+            aspect='auto',
+            interpolation='nearest',
+            cmap=SPECTROGRAM_PARAMS['cmap'],
+            vmin=-dynamic_range,
+            vmax=0,
+            extent=[0, max(duration, 0.001), freq_min, freq_max],
+            zorder=0,
+        )
+        self.spectrogram_ax.set_xlim(0, max(duration, 0.001))
+        self.spectrogram_ax.set_ylim(freq_min, freq_max)
+        self.draw_idle()
+
+    def clear_spectrogram(self):
+        if self.spectrogram_image:
+            self.spectrogram_image.remove()
+            self.spectrogram_image = None
+        self.spectrogram_ax.set_xlim(0, 1)
+        self.spectrogram_ax.set_ylim(*SPECTROGRAM_PARAMS['freq_range'])
+        self.draw_idle()
+
     def clear_waveform(self):
         self.waveform_line.set_data([], [])
+        self.clear_spectrogram()
         self.set_analysis_range(None, None)
         self.draw_idle()
 
     def set_analysis_range(self, start_time, end_time):
-        if self.analysis_span:
-            self.analysis_span.remove()
-            self.analysis_span = None
+        self._clear_analysis_spans()
         if start_time is not None and end_time is not None and end_time > start_time:
-            self.analysis_span = self.waveform_ax.axvspan(
-                start_time,
-                end_time,
-                color='#4080FF',
-                alpha=0.28,
-                zorder=0,
-            )
+            for ax in (self.waveform_ax, self.spectrogram_ax):
+                self.analysis_spans.append(
+                    ax.axvspan(
+                        start_time,
+                        end_time,
+                        color='#4080FF',
+                        alpha=0.28,
+                        zorder=1,
+                    )
+                )
         self.draw_idle()
 
+    def _clear_analysis_spans(self):
+        for span in self.analysis_spans:
+            span.remove()
+        self.analysis_spans = []
+
+    def _is_file_overview_axis(self, axis):
+        return axis in (self.waveform_ax, self.spectrogram_ax)
+
     def _on_waveform_press(self, event):
-        if event.button != 1 or event.inaxes != self.waveform_ax or event.xdata is None:
+        if event.button != 1 or not self._is_file_overview_axis(event.inaxes) or event.xdata is None:
             return
         if len(self.waveform_line.get_xdata()) == 0:
             return
@@ -121,7 +218,7 @@ class MplCanvas(FigureCanvas):
         self.set_analysis_range(self.waveform_drag_start, self.waveform_drag_start)
 
     def _on_waveform_motion(self, event):
-        if self.waveform_drag_start is None or event.inaxes != self.waveform_ax or event.xdata is None:
+        if self.waveform_drag_start is None or not self._is_file_overview_axis(event.inaxes) or event.xdata is None:
             return
         current_time = self._clamp_waveform_time(event.xdata)
         start_time, end_time = sorted((self.waveform_drag_start, current_time))
@@ -211,8 +308,9 @@ class MplCanvas(FigureCanvas):
 
     def _get_waveform_artists(self):
         artists = [self.waveform_line]
-        if self.analysis_span:
-            artists.append(self.analysis_span)
+        if self.spectrogram_image:
+            artists.append(self.spectrogram_image)
+        artists.extend(self.analysis_spans)
         return artists
 
     def start_animation(self):

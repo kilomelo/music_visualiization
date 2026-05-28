@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
             return
         samples = np.concatenate(self.audio_processor.audio_blocks)
         self.canvas.set_waveform(samples, self.audio_processor.sample_rate)
+        self.canvas.set_spectrogram(samples, self.audio_processor.sample_rate)
 
     def _compute_loop(self):
         """高频计算循环"""
