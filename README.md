@@ -29,6 +29,8 @@ audio_analyse/
 
 audio_player.py                   离线音频/CSV 修正工具
 extract_music_info.py             从音频提取 pitch/loudness 到 CSV
+audio_analyse/intonation_graph_fit.py
+                                  基于两音 pair interval 的音准图模型拟合脚本
 music_info_preview.py             CSV 数据预览
 wav_generator.py                  生成测试扫频音频
 alt_data.py                       CSV 列名格式转换脚本
@@ -99,6 +101,28 @@ python extract_music_info.py
 ```
 
 注意：`extract_music_info.py` 当前也硬编码了输入音频和输出 CSV 路径。
+
+自动批量测量测试音频中的稳定单音：
+
+```bash
+python audio_analyse/auto_pitch_analysis.py path/to/audio_dir
+```
+
+该脚本不会启动 UI。它会按文件名顺序遍历目录中的音频文件，并根据接近无声的长静音段把一个文件切分成一个或多个 sample，再自动识别每个 sample 里的稳定单音片段。默认取每个片段中间 `50%` 的时间范围做泛音分析，并在该目录下生成 `auto_pitch_analysis.xlsx`。结果表第一列为 `sample_name`：如果一个音频文件只有一个有效 sample，则使用无后缀文件名；如果有多个 sample，则使用 `文件名_序号`。
+
+相邻音的默认分段阈值为 `40` 音分。常用参数：
+
+```bash
+python audio_analyse/auto_pitch_analysis.py path/to/audio_dir --middle-ratio 0.5 --pitch-change-cents 40 --sample-silence-db -55 --sample-min-silence 0.2
+```
+
+基于批量测量结果拟合各音相对 A4 的音准偏差：
+
+```bash
+python audio_analyse/intonation_graph_fit.py --input path/to/auto_pitch_analysis.xlsx
+```
+
+该脚本读取 `sample_name`、`note`、`h1_mean_hz`、`note_name` 四列。它会把每个两音交替 sample 汇总为一条 pair observation，再把同一 unordered pair 的多个 sample 汇总为一条 pair edge，并以 `A4=0` 为 anchor 做加权最小二乘估计。默认输出为输入文件同目录下的 `intonation_fit.xlsx`，包含 `note_offsets`、`pair_observations`、`pair_summary`、`rejected_files`、`diagnostics` 五个 sheet。`note_offsets` 会包含每个音的标准误和 95% 置信区间；`pair_summary` 会标记高模型误差、样本数偏低和起始顺序不均衡的 pair。旧版 `file_name` 列仍可作为兼容输入。
 
 ## CSV 格式注意
 
